@@ -8,23 +8,42 @@ local Workspace = game:GetService("Workspace")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local npcFolder = Workspace:FindFirstChild("FarmableNPCs")
-local remote = ReplicatedStorage:WaitForChild("RemoteEvent") :: RemoteEvent
 
 local TARGET_NPC_NAME = "The Bolt"
 local AUTO_FARM_ENABLED = true
 local AIMLOCK_ENABLED = true
 local MOVE_TO_NPC = true
-local ATTACK_RANGE = 15
+local ATTACK_RANGE = 25 -- Increased default range so it triggers reliably
 local ATTACK_COOLDOWN = 0.6
-local AIM_SMOOTHNESS = 18 -- Higher = faster turn, lower = smoother turn (0 = instant)
-local USE_NPC_POSITION = true -- Set to false to use FALLBACK_POSITION below
+local AIM_SMOOTHNESS = 18
+local USE_NPC_POSITION = true
 local FALLBACK_POSITION = Vector3.new(6981.45556640625, 5713.01416015625, -3285.345458984375)
+local DEBUG_LOG = true -- Set to false once confirmed working
 
 local lastAttackTime = 0
+local lastMoveIssueTime = 0
 local currentTargetNPC: Model? = nil
 local savedAutoRotate: boolean? = nil
 local statusText = "Idle"
 local activeTargetStatus = "None"
+local fireCount = 0
+
+local function getAttackRemote(): RemoteEvent?
+	local found = ReplicatedStorage:FindFirstChild("RemoteEvent", true)
+	if found and found:IsA("RemoteEvent") then
+		return found
+	end
+	local ok, waited = pcall(function()
+		return ReplicatedStorage:WaitForChild("RemoteEvent", 5)
+	end)
+	if ok and waited and waited:IsA("RemoteEvent") then
+		return waited
+	end
+	warn("[BoltFarm] Could not find RemoteEvent in ReplicatedStorage.")
+	return nil
+end
+
+local remote = getAttackRemote()
 
 local function isValidBoltNPC(npc: Instance?): (boolean, Humanoid?, BasePart?)
 	if not npc or not npc:IsA("Model") or not npc.Parent then
@@ -35,7 +54,7 @@ local function isValidBoltNPC(npc: Instance?): (boolean, Humanoid?, BasePart?)
 	end
 
 	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local root = (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart) :: BasePart?
 	if not humanoid or not root then
 		return false, nil, nil
 	end
@@ -102,11 +121,13 @@ local function findNearestAliveBolt(origin: Vector3): (Model?, Humanoid?, BasePa
 	return closestNPC, closestHumanoid, closestRoot
 end
 
-local function moveToPosition(humanoid: Humanoid, targetPos: Vector3)
-	local charRoot = humanoid.RootPart
-	if not charRoot then
+-- Non-blocking movement step so it never traps the firing loop
+local function stepMoveToward(humanoid: Humanoid, charRoot: BasePart, targetPos: Vector3)
+	local now = os.clock()
+	if now - lastMoveIssueTime < 0.25 then
 		return
 	end
+	lastMoveIssueTime = now
 
 	local path = PathfindingService:CreatePath({
 		AgentRadius = 2,
@@ -119,29 +140,49 @@ local function moveToPosition(humanoid: Humanoid, targetPos: Vector3)
 	end)
 
 	if success and path.Status == Enum.PathStatus.Success then
-		for _, waypoint in ipairs(path:GetWaypoints()) do
-			if not AUTO_FARM_ENABLED then
-				return
-			end
-			if waypoint.Action == Enum.PathWaypointAction.Jump then
+		local waypoints = path:GetWaypoints()
+		local nextWaypoint = waypoints[2] or waypoints[1]
+		if nextWaypoint then
+			if nextWaypoint.Action == Enum.PathWaypointAction.Jump then
 				humanoid.Jump = true
 			end
-			humanoid:MoveTo(waypoint.Position)
-			humanoid.MoveToFinished:Wait()
+			humanoid:MoveTo(nextWaypoint.Position)
+			return
 		end
-	else
-		humanoid:MoveTo(targetPos)
 	end
+
+	humanoid:MoveTo(targetPos)
 end
 
-local function fireSkillPunch(targetPos: Vector3)
+local function fireSkillPunch(targetPos: Vector3): boolean
+	if not remote then
+		remote = getAttackRemote()
+	end
+	if not remote then
+		return false
+	end
+
 	local args = {
 		{
 			"Skill_SpherePunch",
 			targetPos,
 		},
 	}
-	remote:FireServer(table.unpack(args))
+
+	local ok, err = pcall(function()
+		remote:FireServer(table.unpack(args))
+	end)
+
+	if not ok then
+		warn("[BoltFarm] FireServer error: " .. tostring(err))
+		return false
+	end
+
+	fireCount += 1
+	if DEBUG_LOG then
+		print(string.format("[BoltFarm] Fired Skill_SpherePunch #%d at (%.1f, %.1f, %.1f)", fireCount, targetPos.X, targetPos.Y, targetPos.Z))
+	end
+	return true
 end
 
 local function makeDraggable(handle: GuiObject, target: GuiObject, onClickWithoutDrag: (() -> ())?)
@@ -182,7 +223,6 @@ local function makeDraggable(handle: GuiObject, target: GuiObject, onClickWithou
 	end)
 end
 
--- Build Tabbed Two-Column UI + Minimized Bubble
 local function createUI()
 	local existing = playerGui:FindFirstChild("BoltFarmUI")
 	if existing then
@@ -195,7 +235,6 @@ local function createUI()
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = playerGui
 
-	-- Minimized Bubble
 	local bubbleBtn = Instance.new("TextButton")
 	bubbleBtn.Name = "MinimizedBubble"
 	bubbleBtn.Size = UDim2.fromOffset(56, 56)
@@ -218,7 +257,6 @@ local function createUI()
 	bubbleStroke.Thickness = 2
 	bubbleStroke.Parent = bubbleBtn
 
-	-- Main Window
 	local mainFrame = Instance.new("Frame")
 	mainFrame.Name = "MainWindow"
 	mainFrame.Size = UDim2.fromOffset(370, 240)
@@ -236,7 +274,6 @@ local function createUI()
 	windowStroke.Thickness = 1
 	windowStroke.Parent = mainFrame
 
-	-- Top Header
 	local header = Instance.new("Frame")
 	header.Name = "Header"
 	header.Size = UDim2.new(1, 0, 0, 34)
@@ -275,7 +312,6 @@ local function createUI()
 	minCorner.CornerRadius = UDim.new(0, 6)
 	minCorner.Parent = minimizeBtn
 
-	-- Tab Bar
 	local tabBar = Instance.new("Frame")
 	tabBar.Name = "TabBar"
 	tabBar.Size = UDim2.new(1, -16, 0, 28)
@@ -289,7 +325,6 @@ local function createUI()
 	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tabLayout.Parent = tabBar
 
-	-- Pages Container
 	local pagesContainer = Instance.new("Frame")
 	pagesContainer.Name = "Pages"
 	pagesContainer.Size = UDim2.new(1, -16, 1, -76)
@@ -519,7 +554,7 @@ local function createUI()
 		end)
 	end
 
-	-- Home Tab (Two Columns)
+	-- Home Tab
 	local homeStatusVal = makeInfoCard(homeLeft, 1, "Cycle Status", "Idle")
 	local homeTargetVal = makeInfoCard(homeLeft, 2, "Target NPC", TARGET_NPC_NAME)
 
@@ -551,7 +586,7 @@ local function createUI()
 		selectTab("Farm")
 	end)
 
-	-- Farm Tab (Two Columns)
+	-- Farm Tab
 	makeToggleCard(farmLeft, 1, "Auto Farm", AUTO_FARM_ENABLED, function(val)
 		AUTO_FARM_ENABLED = val
 		if not val then
@@ -574,9 +609,9 @@ local function createUI()
 		MOVE_TO_NPC = val
 	end)
 
-	makeInfoCard(farmRight, 2, "Skill Mode", "Skill_SpherePunch")
+	local firedCounterVal = makeInfoCard(farmRight, 2, "SpherePunch Fired", "0")
 
-	-- Settings Tab (Two Columns)
+	-- Settings Tab
 	makeStepperCard(
 		settingsLeft,
 		1,
@@ -588,7 +623,7 @@ local function createUI()
 			ATTACK_RANGE = math.max(5, ATTACK_RANGE - 5)
 		end,
 		function()
-			ATTACK_RANGE = math.min(100, ATTACK_RANGE + 5)
+			ATTACK_RANGE = math.min(200, ATTACK_RANGE + 5)
 		end
 	)
 
@@ -607,7 +642,6 @@ local function createUI()
 		end
 	)
 
-	-- Minimize <-> Bubble Maximize
 	local function setMinimized(isMin: boolean)
 		if isMin then
 			bubbleBtn.Position = mainFrame.Position
@@ -633,6 +667,7 @@ local function createUI()
 		while screenGui.Parent do
 			homeStatusVal.Text = statusText
 			homeTargetVal.Text = activeTargetStatus
+			firedCounterVal.Text = tostring(fireCount) .. " times"
 			task.wait(0.15)
 		end
 	end)
@@ -644,7 +679,7 @@ createUI()
 RunService.RenderStepped:Connect(function(dt: number)
 	local character = player.Character
 	local playerHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local playerRoot = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local playerRoot = (character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)) :: BasePart?
 
 	if not AUTO_FARM_ENABLED or not AIMLOCK_ENABLED or not playerHumanoid or playerHumanoid.Health <= 0 or not playerRoot then
 		setAimLockState(playerHumanoid, false)
@@ -680,11 +715,11 @@ end)
 -- Main farming & attack cycle loop for "The Bolt"
 task.spawn(function()
 	while true do
-		task.wait(0.1)
+		task.wait(0.05)
 
 		local character = player.Character
 		local playerHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local playerRoot = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local playerRoot = (character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)) :: BasePart?
 
 		if not AUTO_FARM_ENABLED then
 			statusText = "Paused (Auto Farm OFF)"
@@ -719,7 +754,7 @@ task.spawn(function()
 			statusText = MOVE_TO_NPC and "Moving to Target" or "Out of Range"
 			setAimLockState(playerHumanoid, false)
 			if MOVE_TO_NPC then
-				moveToPosition(playerHumanoid, npcRoot.Position)
+				stepMoveToward(playerHumanoid, playerRoot, npcRoot.Position)
 			end
 			continue
 		end
