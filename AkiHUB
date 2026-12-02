@@ -91,7 +91,7 @@ local CONFIG = {
 		{ Name = "Crusher",   Position = Vector3.new(-363, 247, -721) },
 		{ Name = "Scarface",  Position = Vector3.new(-2272, 246, 577) },
 		{ Name = "The Bolt",  Position = Vector3.new(-2200, 241, 1412) },
-		{ Name = "Primal",    Position = Vector3.new(723, 2667, -3059) },
+		{ Name = "Primal",    Position = Vector3.new(874, 2667, -2808) },
 	},
 	SPOT_OFFSET           = Vector3.new(0, 0, 0),
 	MAX_NPC_RANGE         = 800,
