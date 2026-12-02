@@ -52,7 +52,7 @@ local CONFIG = {
 		{ Name = "1M BT",           Group = "BT",      CFrame = CFrame.new(-2305, 976, 1074) },
 		{ Name = "10M BT",          Group = "BT",      CFrame = CFrame.new(-2018, 714, -1868) },
 		{ Name = "1B BT",           Group = "BT",      CFrame = CFrame.new(-253, 287, 983) },
-		{ Name = "100B BT",         Group = "BT",      CFrame = CFrame.new(-283, 281, 1004) },
+		{ Name = "100B BT",         Group = "BT",      CFrame = CFrame.new(-279, 281, 989) },
 		{ Name = "10T BT",          Group = "BT",      CFrame = CFrame.new(-283, 281, 1004) },
 		{ Name = "Crystal (FS)",    Group = "FS",      CFrame = CFrame.new(-2276, 1943, 1058) },
 		{ Name = "1B FS",           Group = "FS",      CFrame = CFrame.new(1190, 4783, -2299) },
