@@ -9,16 +9,15 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local npcFolder = Workspace:FindFirstChild("FarmableNPCs")
 
-local TARGET_NPC_NAME = "The Bolt"
 local AUTO_FARM_ENABLED = true
 local AIMLOCK_ENABLED = true
-local MOVE_TO_NPC = true
-local ATTACK_RANGE = 25 -- Increased default range so it triggers reliably
-local ATTACK_COOLDOWN = 0.6
+local MOVE_TO_NPC = false -- Set to true if you want the character to move toward nearby NPCs
+local ATTACK_RANGE = 30
+local ATTACK_COOLDOWN = 0.5
 local AIM_SMOOTHNESS = 18
 local USE_NPC_POSITION = true
 local FALLBACK_POSITION = Vector3.new(6981.45556640625, 5713.01416015625, -3285.345458984375)
-local DEBUG_LOG = true -- Set to false once confirmed working
+local DEBUG_LOG = true
 
 local lastAttackTime = 0
 local lastMoveIssueTime = 0
@@ -26,7 +25,7 @@ local currentTargetNPC: Model? = nil
 local savedAutoRotate: boolean? = nil
 local statusText = "Idle"
 local activeTargetStatus = "None"
-local fireCount = 0
+local punchCount = 0
 
 local function getAttackRemote(): RemoteEvent?
 	local found = ReplicatedStorage:FindFirstChild("RemoteEvent", true)
@@ -39,22 +38,42 @@ local function getAttackRemote(): RemoteEvent?
 	if ok and waited and waited:IsA("RemoteEvent") then
 		return waited
 	end
-	warn("[BoltFarm] Could not find RemoteEvent in ReplicatedStorage.")
+	warn("[Sphere Punch] Could not find RemoteEvent in ReplicatedStorage.")
 	return nil
 end
 
 local remote = getAttackRemote()
 
-local function isValidBoltNPC(npc: Instance?): (boolean, Humanoid?, BasePart?)
-	if not npc or not npc:IsA("Model") or not npc.Parent then
-		return false, nil, nil
+local function getCharacterRoot(character: Model?): BasePart?
+	if not character then
+		return nil
 	end
-	if npc.Name ~= TARGET_NPC_NAME then
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		return hrp
+	end
+	if character.PrimaryPart then
+		return character.PrimaryPart
+	end
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("BasePart") then
+			return child
+		end
+	end
+	return nil
+end
+
+local function isAliveNPC(candidate: Instance?): (boolean, Humanoid?, BasePart?)
+	if not candidate or not candidate:IsA("Model") or not candidate.Parent then
 		return false, nil, nil
 	end
 
-	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	local root = (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart) :: BasePart?
+	if Players:GetPlayerFromCharacter(candidate) ~= nil then
+		return false, nil, nil
+	end
+
+	local humanoid = candidate:FindFirstChildOfClass("Humanoid")
+	local root = getCharacterRoot(candidate)
 	if not humanoid or not root then
 		return false, nil, nil
 	end
@@ -87,7 +106,7 @@ local function setAimLockState(humanoid: Humanoid?, active: boolean)
 	end
 end
 
-local function findNearestAliveBolt(origin: Vector3): (Model?, Humanoid?, BasePart?)
+local function findNearestNearbyNPC(origin: Vector3, maxRange: number): (Model?, Humanoid?, BasePart?, number)
 	local closestNPC: Model? = nil
 	local closestHumanoid: Humanoid? = nil
 	local closestRoot: BasePart? = nil
@@ -102,12 +121,12 @@ local function findNearestAliveBolt(origin: Vector3): (Model?, Humanoid?, BasePa
 	local checked = {}
 	for _, container in ipairs(searchRoots) do
 		for _, desc in ipairs(container:GetDescendants()) do
-			if not checked[desc] and desc:IsA("Model") and desc.Name == TARGET_NPC_NAME then
+			if not checked[desc] and desc:IsA("Model") then
 				checked[desc] = true
-				local alive, humanoid, root = isValidBoltNPC(desc)
+				local alive, humanoid, root = isAliveNPC(desc)
 				if alive and humanoid and root then
 					local dist = (root.Position - origin).Magnitude
-					if dist < shortestDist then
+					if dist <= maxRange and dist < shortestDist then
 						shortestDist = dist
 						closestNPC = desc
 						closestHumanoid = humanoid
@@ -118,10 +137,9 @@ local function findNearestAliveBolt(origin: Vector3): (Model?, Humanoid?, BasePa
 		end
 	end
 
-	return closestNPC, closestHumanoid, closestRoot
+	return closestNPC, closestHumanoid, closestRoot, shortestDist
 end
 
--- Non-blocking movement step so it never traps the firing loop
 local function stepMoveToward(humanoid: Humanoid, charRoot: BasePart, targetPos: Vector3)
 	local now = os.clock()
 	if now - lastMoveIssueTime < 0.25 then
@@ -154,7 +172,7 @@ local function stepMoveToward(humanoid: Humanoid, charRoot: BasePart, targetPos:
 	humanoid:MoveTo(targetPos)
 end
 
-local function fireSkillPunch(targetPos: Vector3): boolean
+local function fireSpherePunch(targetPos: Vector3): boolean
 	if not remote then
 		remote = getAttackRemote()
 	end
@@ -174,13 +192,13 @@ local function fireSkillPunch(targetPos: Vector3): boolean
 	end)
 
 	if not ok then
-		warn("[BoltFarm] FireServer error: " .. tostring(err))
+		warn("[Sphere Punch] FireServer error: " .. tostring(err))
 		return false
 	end
 
-	fireCount += 1
+	punchCount += 1
 	if DEBUG_LOG then
-		print(string.format("[BoltFarm] Fired Skill_SpherePunch #%d at (%.1f, %.1f, %.1f)", fireCount, targetPos.X, targetPos.Y, targetPos.Z))
+		print(string.format("[Sphere Punch] Fired #%d at (%.1f, %.1f, %.1f)", punchCount, targetPos.X, targetPos.Y, targetPos.Z))
 	end
 	return true
 end
@@ -224,13 +242,13 @@ local function makeDraggable(handle: GuiObject, target: GuiObject, onClickWithou
 end
 
 local function createUI()
-	local existing = playerGui:FindFirstChild("BoltFarmUI")
+	local existing = playerGui:FindFirstChild("SpherePunchUI")
 	if existing then
 		existing:Destroy()
 	end
 
 	local screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "BoltFarmUI"
+	screenGui.Name = "SpherePunchUI"
 	screenGui.ResetOnSpawn = false
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = playerGui
@@ -241,9 +259,9 @@ local function createUI()
 	bubbleBtn.Position = UDim2.fromOffset(24, 140)
 	bubbleBtn.BackgroundColor3 = Color3.fromRGB(36, 110, 215)
 	bubbleBtn.BorderSizePixel = 0
-	bubbleBtn.Text = "Bolt"
+	bubbleBtn.Text = "Punch"
 	bubbleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	bubbleBtn.TextSize = 14
+	bubbleBtn.TextSize = 13
 	bubbleBtn.Font = Enum.Font.GothamBold
 	bubbleBtn.Visible = false
 	bubbleBtn.Parent = screenGui
@@ -289,7 +307,7 @@ local function createUI()
 	titleLabel.Size = UDim2.new(1, -50, 1, 0)
 	titleLabel.Position = UDim2.fromOffset(12, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Text = "The Bolt Farm Hub"
+	titleLabel.Text = "Sphere Punch"
 	titleLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
 	titleLabel.TextSize = 14
 	titleLabel.Font = Enum.Font.GothamBold
@@ -556,9 +574,9 @@ local function createUI()
 
 	-- Home Tab
 	local homeStatusVal = makeInfoCard(homeLeft, 1, "Cycle Status", "Idle")
-	local homeTargetVal = makeInfoCard(homeLeft, 2, "Target NPC", TARGET_NPC_NAME)
+	local homeTargetVal = makeInfoCard(homeLeft, 2, "Nearby NPC", "None")
 
-	makeToggleCard(homeRight, 1, "Auto Farm", AUTO_FARM_ENABLED, function(val)
+	makeToggleCard(homeRight, 1, "Sphere Punch", AUTO_FARM_ENABLED, function(val)
 		AUTO_FARM_ENABLED = val
 		if not val then
 			local char = player.Character
@@ -587,7 +605,7 @@ local function createUI()
 	end)
 
 	-- Farm Tab
-	makeToggleCard(farmLeft, 1, "Auto Farm", AUTO_FARM_ENABLED, function(val)
+	makeToggleCard(farmLeft, 1, "Sphere Punch", AUTO_FARM_ENABLED, function(val)
 		AUTO_FARM_ENABLED = val
 		if not val then
 			local char = player.Character
@@ -605,17 +623,17 @@ local function createUI()
 		end
 	end)
 
-	makeToggleCard(farmRight, 1, "Move to Bolt", MOVE_TO_NPC, function(val)
+	makeToggleCard(farmRight, 1, "Move to NPC", MOVE_TO_NPC, function(val)
 		MOVE_TO_NPC = val
 	end)
 
-	local firedCounterVal = makeInfoCard(farmRight, 2, "SpherePunch Fired", "0")
+	local punchCounterVal = makeInfoCard(farmRight, 2, "Sphere Punch Fired", "0")
 
 	-- Settings Tab
 	makeStepperCard(
 		settingsLeft,
 		1,
-		"Range",
+		"Near Range",
 		function()
 			return string.format("%d", ATTACK_RANGE)
 		end,
@@ -623,7 +641,7 @@ local function createUI()
 			ATTACK_RANGE = math.max(5, ATTACK_RANGE - 5)
 		end,
 		function()
-			ATTACK_RANGE = math.min(200, ATTACK_RANGE + 5)
+			ATTACK_RANGE = math.min(250, ATTACK_RANGE + 5)
 		end
 	)
 
@@ -667,7 +685,7 @@ local function createUI()
 		while screenGui.Parent do
 			homeStatusVal.Text = statusText
 			homeTargetVal.Text = activeTargetStatus
-			firedCounterVal.Text = tostring(fireCount) .. " times"
+			punchCounterVal.Text = tostring(punchCount) .. " times"
 			task.wait(0.15)
 		end
 	end)
@@ -675,18 +693,18 @@ end
 
 createUI()
 
--- Local-only aimlock loop: rotates character toward "The Bolt" without touching Camera/POV
+-- Local-only aimlock loop: rotates character toward nearby alive NPC without touching Camera/POV
 RunService.RenderStepped:Connect(function(dt: number)
 	local character = player.Character
 	local playerHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local playerRoot = (character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)) :: BasePart?
+	local playerRoot = getCharacterRoot(character)
 
 	if not AUTO_FARM_ENABLED or not AIMLOCK_ENABLED or not playerHumanoid or playerHumanoid.Health <= 0 or not playerRoot then
 		setAimLockState(playerHumanoid, false)
 		return
 	end
 
-	local alive, _, npcRoot = isValidBoltNPC(currentTargetNPC)
+	local alive, _, npcRoot = isAliveNPC(currentTargetNPC)
 	if not alive or not npcRoot then
 		setAimLockState(playerHumanoid, false)
 		return
@@ -712,18 +730,18 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
--- Main farming & attack cycle loop for "The Bolt"
+-- Main loop: fires Sphere Punch whenever an alive NPC is within range
 task.spawn(function()
 	while true do
 		task.wait(0.05)
 
 		local character = player.Character
 		local playerHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local playerRoot = (character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)) :: BasePart?
+		local playerRoot = getCharacterRoot(character)
 
 		if not AUTO_FARM_ENABLED then
-			statusText = "Paused (Auto Farm OFF)"
-			activeTargetStatus = TARGET_NPC_NAME .. " (Standby)"
+			statusText = "Paused (OFF)"
+			activeTargetStatus = "Standby"
 			currentTargetNPC = nil
 			setAimLockState(playerHumanoid, false)
 			continue
@@ -737,37 +755,32 @@ task.spawn(function()
 			continue
 		end
 
-		local targetNPC, npcHumanoid, npcRoot = findNearestAliveBolt(playerRoot.Position)
+		local targetNPC, npcHumanoid, npcRoot, distance = findNearestNearbyNPC(playerRoot.Position, ATTACK_RANGE)
 		if not targetNPC or not npcHumanoid or not npcRoot then
-			statusText = "Waiting for Respawn"
-			activeTargetStatus = TARGET_NPC_NAME .. " (Dead/Missing)"
+			statusText = "No NPC Nearby"
+			activeTargetStatus = "None in Range"
 			currentTargetNPC = nil
 			setAimLockState(playerHumanoid, false)
 			continue
 		end
 
 		currentTargetNPC = targetNPC
-		activeTargetStatus = string.format("%s (%d HP)", TARGET_NPC_NAME, math.ceil(npcHumanoid.Health))
+		activeTargetStatus = string.format("%s (%.0f st)", targetNPC.Name, distance)
 
-		local distance = (npcRoot.Position - playerRoot.Position).Magnitude
-		if distance > ATTACK_RANGE then
-			statusText = MOVE_TO_NPC and "Moving to Target" or "Out of Range"
-			setAimLockState(playerHumanoid, false)
-			if MOVE_TO_NPC then
-				stepMoveToward(playerHumanoid, playerRoot, npcRoot.Position)
-			end
-			continue
+		if MOVE_TO_NPC and distance > 6 then
+			statusText = "Moving & Firing"
+			stepMoveToward(playerHumanoid, playerRoot, npcRoot.Position)
+		else
+			statusText = AIMLOCK_ENABLED and "Aimlocked & Firing" or "Firing Sphere Punch"
 		end
-
-		statusText = AIMLOCK_ENABLED and "Aimlocked & Firing" or "Firing in Range"
 
 		local now = os.clock()
 		if now - lastAttackTime >= ATTACK_COOLDOWN then
-			local aliveNow = select(1, isValidBoltNPC(targetNPC))
+			local aliveNow = select(1, isAliveNPC(targetNPC))
 			if aliveNow then
 				lastAttackTime = now
 				local skillPos = USE_NPC_POSITION and npcRoot.Position or FALLBACK_POSITION
-				fireSkillPunch(skillPos)
+				fireSpherePunch(skillPos)
 			end
 		end
 	end
