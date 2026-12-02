@@ -319,7 +319,7 @@ local function formatDuration(seconds)
 	end
 end
 
---// Stat Reader (Scans leaderstats, stats folders, attributes, and GUI labels)
+--// Stat Reader
 local STAT_ALIASES = {
 	FS     = { "fiststrength", "fs", "fist", "strength" },
 	BT     = { "bodytoughness", "bt", "toughness", "body" },
@@ -332,7 +332,6 @@ local STAT_ALIASES = {
 local function extractNumberFromText(txt)
 	if type(txt) ~= "string" then return nil end
 	local clean = string.gsub(txt, "[%s_,]", "")
-	-- Match numbers with optional suffix (e.g., 1.25QA, 500M, 12,345)
 	local numStr, sufStr = string.match(string.upper(clean), "([+-]?%d+%.?%d*)([A-Z]*)")
 	if not numStr then return nil end
 	local n = tonumber(numStr)
@@ -386,7 +385,6 @@ local function readPlayerStatValue(statKey)
 		end
 	end
 
-	-- Check player attributes
 	for _, alias in ipairs(aliases) do
 		for attrName, attrVal in pairs(player:GetAttributes()) do
 			if string.lower(attrName) == alias or string.find(string.lower(attrName), alias, 1, true) then
@@ -399,7 +397,6 @@ local function readPlayerStatValue(statKey)
 		end
 	end
 
-	-- Check PlayerGui stat labels as fallback
 	local pGui = player:FindFirstChildOfClass("PlayerGui")
 	if pGui then
 		for _, desc in ipairs(pGui:GetDescendants()) do
@@ -478,7 +475,7 @@ local function updateGainTracker(statKey, currentVal)
 	return false
 end
 
-local function create(class, props, parent)
+local function makeInstance(class, props, parent)
 	local inst = Instance.new(class)
 	for k, v in pairs(props) do
 		inst[k] = v
@@ -494,15 +491,15 @@ local function tween(inst, info, props)
 end
 
 local function round(parent, radius)
-	return create("UICorner", { CornerRadius = UDim.new(0, radius or 16) }, parent)
+	return makeInstance("UICorner", { CornerRadius = UDim.new(0, radius or 16) }, parent)
 end
 
 local function sphere(parent)
-	return create("UICorner", { CornerRadius = UDim.new(1, 0) }, parent)
+	return makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, parent)
 end
 
 local function border(parent, color, thickness, transparency)
-	return create("UIStroke", {
+	return makeInstance("UIStroke", {
 		Color = color or C.stroke,
 		Thickness = thickness or 1,
 		Transparency = transparency or 0.45,
@@ -603,7 +600,7 @@ local function recordGrindState(pos, label, toolName)
 end
 
 local function makeScrollList(parent, visible)
-	local sf = create("ScrollingFrame", {
+	local sf = makeInstance("ScrollingFrame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -617,12 +614,12 @@ local function makeScrollList(parent, visible)
 		Visible = visible == true,
 	}, parent)
 
-	create("UIListLayout", {
+	makeInstance("UIListLayout", {
 		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, sf)
 
-	create("UIPadding", {
+	makeInstance("UIPadding", {
 		PaddingRight = UDim.new(0, 4),
 		PaddingBottom = UDim.new(0, 14),
 	}, sf)
@@ -631,7 +628,7 @@ local function makeScrollList(parent, visible)
 end
 
 local function makeBadge(parent, symbol, accentColor)
-	local badge = create("Frame", {
+	local badge = makeInstance("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(12, 0.5),
 		Size = UDim2.fromOffset(32, 32),
@@ -641,7 +638,7 @@ local function makeBadge(parent, symbol, accentColor)
 	sphere(badge)
 	border(badge, accentColor or C.stroke, 1.1, 0.35)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Text = symbol,
@@ -654,7 +651,7 @@ local function makeBadge(parent, symbol, accentColor)
 end
 
 local function makeToggleRow(parent, order, symbol, titleText, descText, initialState, onChanged)
-	local row = create("Frame", {
+	local row = makeInstance("Frame", {
 		LayoutOrder = order,
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = C.card,
@@ -666,7 +663,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 
 	makeBadge(row, symbol, C.accent)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 10),
 		Size = UDim2.new(1, -118, 0, 18),
 		BackgroundTransparency = 1,
@@ -678,7 +675,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, row)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 29),
 		Size = UDim2.new(1, -118, 0, 28),
 		BackgroundTransparency = 1,
@@ -691,7 +688,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 	}, row)
 
 	local state = initialState == true
-	local pill = create("TextButton", {
+	local pill = makeInstance("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(48, 26),
@@ -702,7 +699,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 	sphere(pill)
 	border(pill)
 
-	local knob = create("Frame", {
+	local knob = makeInstance("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0),
 		Size = UDim2.fromOffset(20, 20),
@@ -728,7 +725,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 end
 
 local function makeActionRow(parent, order, symbol, titleText, descText, btnLabel, onClick)
-	local row = create("Frame", {
+	local row = makeInstance("Frame", {
 		LayoutOrder = order,
 		Size = UDim2.new(1, 0, 0, 62),
 		BackgroundColor3 = C.card,
@@ -740,7 +737,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 
 	makeBadge(row, symbol, C.text)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 9),
 		Size = UDim2.new(1, -142, 0, 18),
 		BackgroundTransparency = 1,
@@ -752,7 +749,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, row)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 27),
 		Size = UDim2.new(1, -142, 0, 26),
 		BackgroundTransparency = 1,
@@ -764,7 +761,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 		TextWrapped = true,
 	}, row)
 
-	local btn = create("TextButton", {
+	local btn = makeInstance("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(78, 28),
@@ -787,7 +784,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 end
 
 local function makeSearchDropdownRow(parent, order, symbol, titleText, descText, getItemsFn, initialIndex, onSelect)
-	local holder = create("Frame", {
+	local holder = makeInstance("Frame", {
 		LayoutOrder = order,
 		Size = UDim2.new(1, 0, 0, 68),
 		BackgroundTransparency = 1,
@@ -795,7 +792,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 		ZIndex = 15,
 	}, parent)
 
-	local card = create("Frame", {
+	local card = makeInstance("Frame", {
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = C.card,
 		BackgroundTransparency = 0.08,
@@ -807,7 +804,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 
 	makeBadge(card, symbol, C.text)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 10),
 		Size = UDim2.new(1, -214, 0, 18),
 		BackgroundTransparency = 1,
@@ -820,7 +817,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 		ZIndex = 16,
 	}, card)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 29),
 		Size = UDim2.new(1, -214, 0, 28),
 		BackgroundTransparency = 1,
@@ -840,7 +837,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 	local currentIdx = math.max(1, initialIndex or 1)
 	local open = false
 
-	local selectorBtn = create("TextButton", {
+	local selectorBtn = makeInstance("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(154, 32),
@@ -857,7 +854,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 	round(selectorBtn, 12)
 	border(selectorBtn, C.stroke, 1, 0.35)
 
-	local menu = create("Frame", {
+	local menu = makeInstance("Frame", {
 		Position = UDim2.new(1, -166, 0, 68),
 		Size = UDim2.fromOffset(154, 168),
 		BackgroundColor3 = C.dropdownBg,
@@ -869,7 +866,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 	round(menu, 14)
 	border(menu, C.stroke, 1.1, 0.25)
 
-	local searchBox = create("TextBox", {
+	local searchBox = makeInstance("TextBox", {
 		Position = UDim2.fromOffset(6, 6),
 		Size = UDim2.new(1, -12, 0, 24),
 		BackgroundColor3 = C.card,
@@ -885,7 +882,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 	round(searchBox, 9)
 	border(searchBox, C.stroke, 1, 0.5)
 
-	local optScroll = create("ScrollingFrame", {
+	local optScroll = makeInstance("ScrollingFrame", {
 		Position = UDim2.fromOffset(4, 34),
 		Size = UDim2.new(1, -8, 1, -38),
 		BackgroundTransparency = 1,
@@ -899,7 +896,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 		ZIndex = 61,
 	}, menu)
 
-	create("UIListLayout", {
+	makeInstance("UIListLayout", {
 		Padding = UDim.new(0, 3),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, optScroll)
@@ -924,7 +921,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 		for idx, item in ipairs(list) do
 			if q == "" or string.find(string.lower(item.Name), q, 1, true) then
 				local isSel = (idx == currentIdx)
-				local optBtn = create("TextButton", {
+				local optBtn = makeInstance("TextButton", {
 					LayoutOrder = idx,
 					Size = UDim2.new(1, 0, 0, 24),
 					BackgroundColor3 = isSel and C.btnIdle or C.dropdownBg,
@@ -1005,7 +1002,7 @@ local function refreshLogsUI()
 		end
 	end
 	for idx, entry in ipairs(logEntries) do
-		local lbl = create("TextLabel", {
+		local lbl = makeInstance("TextLabel", {
 			LayoutOrder = idx,
 			Size = UDim2.new(1, 0, 0, 24),
 			BackgroundColor3 = C.cardAlt,
@@ -1378,13 +1375,13 @@ end)
 
 --// UI Setup
 local playerGui = player:WaitForChild("PlayerGui")
-local gui = create("ScreenGui", {
+local gui = makeInstance("ScreenGui", {
 	Name = "RYUHubUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
 }, playerGui)
 
-local fpsLbl = create("TextLabel", {
+local fpsLbl = makeInstance("TextLabel", {
 	Name = "FPSOverlay",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 14),
@@ -1402,7 +1399,7 @@ border(fpsLbl)
 
 -- Minimized Bubble with "RYU" label + decal background
 local bubbleSize = CONFIG.MINIMIZED_BUBBLE_SIZE
-local ryuIcon = create("TextButton", {
+local ryuIcon = makeInstance("TextButton", {
 	Name = "RYUIcon",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromOffset(58, 98),
@@ -1423,7 +1420,7 @@ sphere(ryuIcon)
 border(ryuIcon, C.accent, 2, 0.05)
 
 if CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
-	local logoBg = create("ImageLabel", {
+	local logoBg = makeInstance("ImageLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Image = CONFIG.MINIMIZED_LOGO_IMAGE,
@@ -1433,7 +1430,7 @@ if CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
 	}, ryuIcon)
 	sphere(logoBg)
 
-	local logoTint = create("Frame", {
+	local logoTint = makeInstance("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(18, 8, 10),
 		BackgroundTransparency = 0.42,
@@ -1444,7 +1441,7 @@ if CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
 end
 
 -- Main Window (Centered on Screen on Script Execution)
-local win = create("Frame", {
+local win = makeInstance("Frame", {
 	Name = "MainWindow",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
@@ -1458,7 +1455,7 @@ round(win, 22)
 border(win, C.accentSoft, 1.3, 0.25)
 
 if CONFIG.BACKGROUND_IMAGE ~= "" then
-	local bgImg = create("ImageLabel", {
+	local bgImg = makeInstance("ImageLabel", {
 		Name = "UIBackgroundImage",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -1468,7 +1465,7 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		ZIndex = 0,
 	}, win)
 
-	create("Frame", {
+	makeInstance("Frame", {
 		Name = "BackgroundTint",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(10, 11, 15),
@@ -1479,7 +1476,7 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 end
 
 -- Top Header Bar with (—), (■), and (X)
-local topBar = create("Frame", {
+local topBar = makeInstance("Frame", {
 	Size = UDim2.new(1, 0, 0, 42),
 	BackgroundColor3 = C.header,
 	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.22 or 0,
@@ -1489,7 +1486,7 @@ local topBar = create("Frame", {
 round(topBar, 22)
 border(topBar, C.stroke, 1, 0.55)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(16, 0),
 	Size = UDim2.new(1, -130, 1, 0),
 	BackgroundTransparency = 1,
@@ -1503,7 +1500,7 @@ create("TextLabel", {
 	ZIndex = 11,
 }, topBar)
 
-local minBtn = create("TextButton", {
+local minBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -74, 0.5, 0),
 	Size = UDim2.fromOffset(24, 24),
@@ -1518,7 +1515,7 @@ local minBtn = create("TextButton", {
 sphere(minBtn)
 border(minBtn)
 
-local sizeToggleBtn = create("TextButton", {
+local sizeToggleBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -44, 0.5, 0),
 	Size = UDim2.fromOffset(24, 24),
@@ -1533,7 +1530,7 @@ local sizeToggleBtn = create("TextButton", {
 sphere(sizeToggleBtn)
 border(sizeToggleBtn)
 
-local closeBtn = create("TextButton", {
+local closeBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -14, 0.5, 0),
 	Size = UDim2.fromOffset(24, 24),
@@ -1553,7 +1550,7 @@ applyButtonHover(sizeToggleBtn)
 applyButtonHover(closeBtn)
 
 -- Bottom-right Resize Handle
-local resizeHandle = create("TextButton", {
+local resizeHandle = makeInstance("TextButton", {
 	Name = "ResizeHandle",
 	AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -6, 1, -6),
@@ -1714,7 +1711,7 @@ closeBtn.MouseButton1Click:Connect(function()
 end)
 
 -- Scrollable Left Sidebar
-local sidebar = create("ScrollingFrame", {
+local sidebar = makeInstance("ScrollingFrame", {
 	Name = "Sidebar",
 	Position = UDim2.fromOffset(8, 48),
 	Size = UDim2.new(0, 152, 1, -56),
@@ -1733,12 +1730,12 @@ local sidebar = create("ScrollingFrame", {
 round(sidebar, 18)
 border(sidebar, C.stroke, 1, 0.55)
 
-create("UIListLayout", {
+makeInstance("UIListLayout", {
 	Padding = UDim.new(0, 5),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, sidebar)
 
-create("UIPadding", {
+makeInstance("UIPadding", {
 	PaddingTop = UDim.new(0, 8),
 	PaddingLeft = UDim.new(0, 7),
 	PaddingRight = UDim.new(0, 7),
@@ -1746,7 +1743,7 @@ create("UIPadding", {
 }, sidebar)
 
 -- Right Content Area
-local rightPane = create("Frame", {
+local rightPane = makeInstance("Frame", {
 	Name = "RightPane",
 	Position = UDim2.fromOffset(168, 50),
 	Size = UDim2.new(1, -178, 1, -58),
@@ -1754,7 +1751,7 @@ local rightPane = create("Frame", {
 	ZIndex = 5,
 }, win)
 
-local pageTitleLbl = create("TextLabel", {
+local pageTitleLbl = makeInstance("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 24),
 	BackgroundTransparency = 1,
 	Text = "Home",
@@ -1764,7 +1761,7 @@ local pageTitleLbl = create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, rightPane)
 
-local pageSubtitleLbl = create("TextLabel", {
+local pageSubtitleLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(0, 22),
 	Size = UDim2.new(1, 0, 0, 15),
 	BackgroundTransparency = 1,
@@ -1775,7 +1772,7 @@ local pageSubtitleLbl = create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, rightPane)
 
-local pageBody = create("Frame", {
+local pageBody = makeInstance("Frame", {
 	Position = UDim2.fromOffset(0, 42),
 	Size = UDim2.new(1, 0, 1, -42),
 	BackgroundTransparency = 1,
@@ -1817,7 +1814,7 @@ local function switchPage(key)
 end
 
 for idx, item in ipairs(NAV_ITEMS) do
-	local navBtn = create("TextButton", {
+	local navBtn = makeInstance("TextButton", {
 		LayoutOrder = idx,
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = (idx == 1) and C.navActive or C.navIdle,
@@ -1831,7 +1828,7 @@ for idx, item in ipairs(NAV_ITEMS) do
 	}, sidebar)
 	sphere(navBtn)
 
-	local bar = create("Frame", {
+	local bar = makeInstance("Frame", {
 		Position = UDim2.fromOffset(7, 7),
 		Size = UDim2.fromOffset(4, 18),
 		BackgroundColor3 = C.accent,
@@ -2027,7 +2024,7 @@ makeActionRow(
 local locationPage = pages["Location"]
 
 for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
-	local row = create("Frame", {
+	local row = makeInstance("Frame", {
 		LayoutOrder = idx,
 		Size = UDim2.new(1, 0, 0, 52),
 		BackgroundColor3 = C.card,
@@ -2038,7 +2035,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 	border(row)
 	makeBadge(row, spot.Group, C.text)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 8),
 		Size = UDim2.new(1, -148, 0, 18),
 		BackgroundTransparency = 1,
@@ -2049,7 +2046,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 
-	create("TextLabel", {
+	makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(52, 26),
 		Size = UDim2.new(1, -148, 0, 16),
 		BackgroundTransparency = 1,
@@ -2060,7 +2057,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, row)
 
-	local tpBtn = create("TextButton", {
+	local tpBtn = makeInstance("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(78, 28),
@@ -2088,7 +2085,7 @@ end
 --// 4. AUTO FARM NPC PAGE
 local farmPage = pages["Auto Farm NPC"]
 
-local npcStatusRow = create("Frame", {
+local npcStatusRow = makeInstance("Frame", {
 	LayoutOrder = 1,
 	Size = UDim2.new(1, 0, 0, 66),
 	BackgroundColor3 = C.card,
@@ -2099,7 +2096,7 @@ round(npcStatusRow, 16)
 border(npcStatusRow)
 makeBadge(npcStatusRow, "⚔", C.accent)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 10),
 	Size = UDim2.new(1, -120, 0, 18),
 	BackgroundTransparency = 1,
@@ -2110,7 +2107,7 @@ create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, npcStatusRow)
 
-local npcTargetStatus = create("TextLabel", {
+local npcTargetStatus = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 29),
 	Size = UDim2.new(1, -120, 0, 26),
 	BackgroundTransparency = 1,
@@ -2122,7 +2119,7 @@ local npcTargetStatus = create("TextLabel", {
 	TextWrapped = true,
 }, npcStatusRow)
 
-local npcFarmToggleBtn = create("TextButton", {
+local npcFarmToggleBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
 	Size = UDim2.fromOffset(56, 28),
@@ -2223,7 +2220,7 @@ end)
 --// 5. AUTO FARM STATS PAGE (Separated FS/BT/PSY Stat Estimator + Token Estimator)
 local statsPage = pages["Auto Farm Stats"]
 
-local statControlRow = create("Frame", {
+local statControlRow = makeInstance("Frame", {
 	LayoutOrder = 1,
 	Size = UDim2.new(1, 0, 0, 66),
 	BackgroundColor3 = C.card,
@@ -2234,7 +2231,7 @@ round(statControlRow, 16)
 border(statControlRow)
 makeBadge(statControlRow, "▲", C.accent)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 10),
 	Size = UDim2.new(1, -120, 0, 18),
 	BackgroundTransparency = 1,
@@ -2245,7 +2242,7 @@ create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, statControlRow)
 
-local statStatusLbl = create("TextLabel", {
+local statStatusLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 29),
 	Size = UDim2.new(1, -120, 0, 26),
 	BackgroundTransparency = 1,
@@ -2257,7 +2254,7 @@ local statStatusLbl = create("TextLabel", {
 	TextWrapped = true,
 }, statControlRow)
 
-local statFarmToggleBtn = create("TextButton", {
+local statFarmToggleBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
 	Size = UDim2.fromOffset(56, 28),
@@ -2321,7 +2318,7 @@ makeSearchDropdownRow(
 	end
 )
 
-local statEstCard = create("Frame", {
+local statEstCard = makeInstance("Frame", {
 	LayoutOrder = 4,
 	Size = UDim2.new(1, 0, 0, 144),
 	BackgroundColor3 = C.card,
@@ -2331,7 +2328,7 @@ local statEstCard = create("Frame", {
 round(statEstCard, 16)
 border(statEstCard, C.accentSoft, 1.1, 0.3)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 8),
 	Size = UDim2.new(1, -28, 0, 16),
 	BackgroundTransparency = 1,
@@ -2343,7 +2340,7 @@ create("TextLabel", {
 	TextTruncate = Enum.TextTruncate.AtEnd,
 }, statEstCard)
 
-local statTargetBox = create("TextBox", {
+local statTargetBox = makeInstance("TextBox", {
 	Position = UDim2.fromOffset(14, 28),
 	Size = UDim2.new(0.42, -14, 0, 26),
 	BackgroundColor3 = C.cardAlt,
@@ -2358,7 +2355,7 @@ local statTargetBox = create("TextBox", {
 sphere(statTargetBox)
 border(statTargetBox)
 
-local statManualBox = create("TextBox", {
+local statManualBox = makeInstance("TextBox", {
 	Position = UDim2.new(0.42, 4, 0, 28),
 	Size = UDim2.new(0.58, -94, 0, 26),
 	BackgroundColor3 = C.cardAlt,
@@ -2373,7 +2370,7 @@ local statManualBox = create("TextBox", {
 sphere(statManualBox)
 border(statManualBox)
 
-local statCalcBtn = create("TextButton", {
+local statCalcBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 28),
 	Size = UDim2.fromOffset(72, 26),
@@ -2387,7 +2384,7 @@ local statCalcBtn = create("TextButton", {
 sphere(statCalcBtn)
 border(statCalcBtn)
 
-local statGainInfoLbl = create("TextLabel", {
+local statGainInfoLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 60),
 	Size = UDim2.new(1, -28, 0, 28),
 	BackgroundTransparency = 1,
@@ -2399,7 +2396,7 @@ local statGainInfoLbl = create("TextLabel", {
 	TextWrapped = true,
 }, statEstCard)
 
-local statEtaLbl = create("TextLabel", {
+local statEtaLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 92),
 	Size = UDim2.new(1, -28, 0, 44),
 	BackgroundTransparency = 1,
@@ -2487,7 +2484,7 @@ statManualBox.FocusLost:Connect(function(enter)
 end)
 
 --// B. SEPARATE TOKEN ESTIMATOR (Tokens/min * Minutes / Hours / Days + optional Goal)
-local tokenEstCard = create("Frame", {
+local tokenEstCard = makeInstance("Frame", {
 	LayoutOrder = 5,
 	Size = UDim2.new(1, 0, 0, 158),
 	BackgroundColor3 = C.card,
@@ -2497,7 +2494,7 @@ local tokenEstCard = create("Frame", {
 round(tokenEstCard, 16)
 border(tokenEstCard, C.stroke, 1.1, 0.35)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 8),
 	Size = UDim2.new(1, -28, 0, 16),
 	BackgroundTransparency = 1,
@@ -2509,7 +2506,7 @@ create("TextLabel", {
 	TextTruncate = Enum.TextTruncate.AtEnd,
 }, tokenEstCard)
 
-local tokenRateBox = create("TextBox", {
+local tokenRateBox = makeInstance("TextBox", {
 	Position = UDim2.fromOffset(14, 28),
 	Size = UDim2.new(0.5, -18, 0, 26),
 	BackgroundColor3 = C.cardAlt,
@@ -2524,7 +2521,7 @@ local tokenRateBox = create("TextBox", {
 sphere(tokenRateBox)
 border(tokenRateBox)
 
-local tokenDurBox = create("TextBox", {
+local tokenDurBox = makeInstance("TextBox", {
 	Position = UDim2.new(0.5, 4, 0, 28),
 	Size = UDim2.new(0.5, -18, 0, 26),
 	BackgroundColor3 = C.cardAlt,
@@ -2551,7 +2548,7 @@ local DUR_TO_MINUTES = {
 	DAY  = 1440,
 }
 
-local tokenUnitBtn = create("TextButton", {
+local tokenUnitBtn = makeInstance("TextButton", {
 	Position = UDim2.fromOffset(14, 60),
 	Size = UDim2.new(0.46, -16, 0, 24),
 	BackgroundColor3 = C.btnIdle,
@@ -2565,7 +2562,7 @@ sphere(tokenUnitBtn)
 border(tokenUnitBtn)
 applyButtonHover(tokenUnitBtn)
 
-local tokenGoalBox = create("TextBox", {
+local tokenGoalBox = makeInstance("TextBox", {
 	Position = UDim2.new(0.46, 2, 0, 60),
 	Size = UDim2.new(0.54, -92, 0, 24),
 	BackgroundColor3 = C.cardAlt,
@@ -2580,7 +2577,7 @@ local tokenGoalBox = create("TextBox", {
 sphere(tokenGoalBox)
 border(tokenGoalBox)
 
-local tokenCalcBtn = create("TextButton", {
+local tokenCalcBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 60),
 	Size = UDim2.fromOffset(72, 24),
@@ -2594,7 +2591,7 @@ local tokenCalcBtn = create("TextButton", {
 sphere(tokenCalcBtn)
 border(tokenCalcBtn)
 
-local tokenInfoLbl = create("TextLabel", {
+local tokenInfoLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 90),
 	Size = UDim2.new(1, -28, 0, 20),
 	BackgroundTransparency = 1,
@@ -2606,7 +2603,7 @@ local tokenInfoLbl = create("TextLabel", {
 	TextTruncate = Enum.TextTruncate.AtEnd,
 }, tokenEstCard)
 
-local tokenResultLbl = create("TextLabel", {
+local tokenResultLbl = makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 112),
 	Size = UDim2.new(1, -28, 0, 40),
 	BackgroundTransparency = 1,
@@ -2728,7 +2725,7 @@ end)
 --// 6. WIKI PAGE
 local wikiPage = pages["Wiki"]
 
-local wikiSearchBox = create("TextBox", {
+local wikiSearchBox = makeInstance("TextBox", {
 	LayoutOrder = 1,
 	Size = UDim2.new(1, 0, 0, 32),
 	BackgroundColor3 = C.card,
@@ -2743,13 +2740,13 @@ local wikiSearchBox = create("TextBox", {
 sphere(wikiSearchBox)
 border(wikiSearchBox)
 
-local wikiEntriesHolder = create("Frame", {
+local wikiEntriesHolder = makeInstance("Frame", {
 	LayoutOrder = 2,
 	Size = UDim2.new(1, 0, 0, 120),
 	BackgroundTransparency = 1,
 }, wikiPage)
 
-create("UIListLayout", {
+makeInstance("UIListLayout", {
 	Padding = UDim.new(0, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, wikiEntriesHolder)
@@ -2777,7 +2774,7 @@ local function rebuildWikiList(filterText)
 		local hay = string.lower(entry.Title .. " " .. entry.Meta)
 		if q == "" or string.find(hay, q, 1, true) then
 			count += 1
-			local row = create("Frame", {
+			local row = makeInstance("Frame", {
 				LayoutOrder = i,
 				Size = UDim2.new(1, 0, 0, 48),
 				BackgroundColor3 = C.card,
@@ -2787,7 +2784,7 @@ local function rebuildWikiList(filterText)
 			round(row, 14)
 			border(row, C.stroke, 1, 0.55)
 
-			create("TextLabel", {
+			makeInstance("TextLabel", {
 				Position = UDim2.fromOffset(14, 5),
 				Size = UDim2.new(1, -28, 0, 16),
 				BackgroundTransparency = 1,
@@ -2799,7 +2796,7 @@ local function rebuildWikiList(filterText)
 				TextTruncate = Enum.TextTruncate.AtEnd,
 			}, row)
 
-			create("TextLabel", {
+			makeInstance("TextLabel", {
 				Position = UDim2.fromOffset(14, 22),
 				Size = UDim2.new(1, -28, 0, 22),
 				BackgroundTransparency = 1,
@@ -2825,7 +2822,7 @@ end)
 --// 7. LOGS PAGE
 local logsPage = pages["Logs"]
 
-local logsCard = create("Frame", {
+local logsCard = makeInstance("Frame", {
 	LayoutOrder = 1,
 	Size = UDim2.new(1, 0, 0, 210),
 	BackgroundColor3 = C.card,
@@ -2835,7 +2832,7 @@ local logsCard = create("Frame", {
 round(logsCard, 16)
 border(logsCard)
 
-local clearLogsBtn = create("TextButton", {
+local clearLogsBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -12, 0, 10),
 	Size = UDim2.fromOffset(66, 22),
@@ -2850,13 +2847,13 @@ sphere(clearLogsBtn)
 border(clearLogsBtn)
 applyButtonHover(clearLogsBtn)
 
-logListHolder = create("Frame", {
+logListHolder = makeInstance("Frame", {
 	Position = UDim2.fromOffset(12, 38),
 	Size = UDim2.new(1, -24, 1, -46),
 	BackgroundTransparency = 1,
 }, logsCard)
 
-create("UIListLayout", {
+makeInstance("UIListLayout", {
 	Padding = UDim.new(0, 4),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, logListHolder)
@@ -2925,7 +2922,7 @@ makeToggleRow(
 	end
 )
 
-local fakeRow = create("Frame", {
+local fakeRow = makeInstance("Frame", {
 	LayoutOrder = 5,
 	Size = UDim2.new(1, 0, 0, 86),
 	BackgroundColor3 = C.card,
@@ -2935,7 +2932,7 @@ local fakeRow = create("Frame", {
 round(fakeRow, 16)
 border(fakeRow)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(14, 9),
 	Size = UDim2.new(1, -28, 0, 16),
 	BackgroundTransparency = 1,
@@ -2946,7 +2943,7 @@ create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, fakeRow)
 
-local fakeBox = create("TextBox", {
+local fakeBox = makeInstance("TextBox", {
 	Position = UDim2.fromOffset(14, 30),
 	Size = UDim2.new(1, -156, 0, 30),
 	BackgroundColor3 = C.cardAlt,
@@ -2961,7 +2958,7 @@ local fakeBox = create("TextBox", {
 sphere(fakeBox)
 border(fakeBox)
 
-local applyFakeBtn = create("TextButton", {
+local applyFakeBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -82, 0, 30),
 	Size = UDim2.fromOffset(64, 30),
@@ -2975,7 +2972,7 @@ local applyFakeBtn = create("TextButton", {
 sphere(applyFakeBtn)
 border(applyFakeBtn)
 
-local resetFakeBtn = create("TextButton", {
+local resetFakeBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -12, 0, 30),
 	Size = UDim2.fromOffset(64, 30),
@@ -3043,7 +3040,7 @@ local _, _, getSelectedServerPlayer = makeSearchDropdownRow(
 	end
 )
 
-local copyActionRow = create("Frame", {
+local copyActionRow = makeInstance("Frame", {
 	LayoutOrder = 7,
 	Size = UDim2.new(1, 0, 0, 44),
 	BackgroundColor3 = C.card,
@@ -3053,7 +3050,7 @@ local copyActionRow = create("Frame", {
 round(copyActionRow, 14)
 border(copyActionRow)
 
-local copyNowBtn = create("TextButton", {
+local copyNowBtn = makeInstance("TextButton", {
 	Position = UDim2.fromOffset(10, 7),
 	Size = UDim2.new(0.5, -14, 0, 30),
 	BackgroundColor3 = C.btnActive,
@@ -3066,7 +3063,7 @@ local copyNowBtn = create("TextButton", {
 sphere(copyNowBtn)
 border(copyNowBtn)
 
-local restoreCharBtn = create("TextButton", {
+local restoreCharBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -10, 0, 7),
 	Size = UDim2.new(0.5, -14, 0, 30),
@@ -3092,7 +3089,7 @@ end)
 
 restoreCharBtn.MouseButton1Click:Connect(restoreOriginalCharacter)
 
-local miniRow = create("Frame", {
+local miniRow = makeInstance("Frame", {
 	LayoutOrder = 8,
 	Size = UDim2.new(1, 0, 0, 62),
 	BackgroundColor3 = C.card,
@@ -3103,7 +3100,7 @@ round(miniRow, 16)
 border(miniRow)
 makeBadge(miniRow, "◉", C.text)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 9),
 	Size = UDim2.new(1, -130, 0, 18),
 	BackgroundTransparency = 1,
@@ -3114,7 +3111,7 @@ create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, miniRow)
 
-create("TextLabel", {
+makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 27),
 	Size = UDim2.new(1, -130, 0, 24),
 	BackgroundTransparency = 1,
@@ -3125,7 +3122,7 @@ create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, miniRow)
 
-local runMiniBtn = create("TextButton", {
+local runMiniBtn = makeInstance("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
 	Size = UDim2.fromOffset(64, 28),
@@ -3283,68 +3280,72 @@ local function fireSpherePunch(targetPos)
 			aimVec,
 		},
 	}
-	remote:FireServer(table.unpack(args))
+	pcall(function()
+		remote:FireServer(table.unpack(args))
+	end)
 end
 
 local STAT_DETECT_ORDER = { "FS", "BT", "PSY", "MS", "JF", "TOKENS" }
 
 local fpsAccum, fpsFrames, bringAccum, toolAccum, statTrackAccum = 0, 0, 0, 0, 0
 RunService.Heartbeat:Connect(function(dt)
-	if CONFIG.SHOW_FPS_ENABLED then
-		fpsAccum += dt
-		fpsFrames += 1
-		if fpsAccum >= 0.6 then
-			fpsLbl.Text = string.format("FPS: %d", math.floor(fpsFrames / fpsAccum + 0.5))
-			fpsAccum = 0
-			fpsFrames = 0
-		end
-	end
-
-	statTrackAccum += dt
-	if statTrackAccum >= 0.15 then
-		statTrackAccum = 0
-		for _, k in ipairs(STAT_DETECT_ORDER) do
-			local gained = updateGainTracker(k, readPlayerStatValue(k))
-			if gained and k ~= "TOKENS" then
-				detectedActiveStatKey = k
+	pcall(function()
+		if CONFIG.SHOW_FPS_ENABLED then
+			fpsAccum += dt
+			fpsFrames += 1
+			if fpsAccum >= 0.6 then
+				fpsLbl.Text = string.format("FPS: %d", math.floor(fpsFrames / fpsAccum + 0.5))
+				fpsAccum = 0
+				fpsFrames = 0
 			end
 		end
-		if activePageKey == "Auto Farm Stats" then
-			refreshStatEstimator()
-			refreshTokenEstimator()
+
+		statTrackAccum += dt
+		if statTrackAccum >= 0.15 then
+			statTrackAccum = 0
+			for _, k in ipairs(STAT_DETECT_ORDER) do
+				local gained = updateGainTracker(k, readPlayerStatValue(k))
+				if gained and k ~= "TOKENS" then
+					detectedActiveStatKey = k
+				end
+			end
+			if activePageKey == "Auto Farm Stats" then
+				refreshStatEstimator()
+				refreshTokenEstimator()
+			end
 		end
-	end
 
-	toolAccum += dt
-	if statFarmEnabled and toolAccum >= 0.5 then
-		toolAccum = 0
-		local opt = getSelectedStatOption()
-		equipTrainingToolForCategory(opt.Category)
-	end
+		toolAccum += dt
+		if statFarmEnabled and toolAccum >= 0.5 then
+			toolAccum = 0
+			local opt = getSelectedStatOption()
+			equipTrainingToolForCategory(opt.Category)
+		end
 
-	if not npcFarmEnabled then return end
+		if not npcFarmEnabled then return end
 
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not (hum and hrp and hum.Health > 0) then return end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not (hum and hrp and hum.Health > 0) then return end
 
-	local spot = getSelectedNpcSpot()
+		local spot = getSelectedNpcSpot()
 
-	bringAccum += dt
-	local pulled = 0
-	if bringNpcActive and bringAccum >= 0.12 then
-		bringAccum = 0
-		pulled = bringNearbyNPCs(hrp, spot.Name)
-	end
+		bringAccum += dt
+		local pulled = 0
+		if bringNpcActive and bringAccum >= 0.12 then
+			bringAccum = 0
+			pulled = bringNearbyNPCs(hrp, spot.Name)
+		end
 
-	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
-	if targetModel and targetPart then
-		local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
-		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
-	else
-		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
-	end
+		local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
+		if targetModel and targetPart then
+			local bringSuffix = bringNpcActive and (" • Bringing (" .. tostring(pulled) .. ")") or ""
+			npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
+		else
+			npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
+		end
+	end)
 end)
 
 task.spawn(function()
