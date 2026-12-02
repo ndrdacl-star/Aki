@@ -103,7 +103,6 @@ local CONFIG = {
 	BRING_ONLY_SELECTED   = false,
 	BRING_DISTANCE        = 8,
 	BRING_MAX_COUNT       = 10,
-	BRING_COOLDOWN        = 0.45,
 
 	-- Sphere Punch skill settings
 	SPHERE_PUNCH_ENABLED  = true,
@@ -182,7 +181,6 @@ local autoExecQueued = false
 local cachedTargetModel = nil
 local cachedTargetPart = nil
 local lastNpcScanTime = 0
-local lastBringTime = 0
 
 local copiedTargetUserId = nil
 local copiedTargetPlayer = nil
@@ -335,6 +333,7 @@ local STAT_ALIASES = {
 local function extractNumberFromText(txt)
 	if type(txt) ~= "string" then return nil end
 	local clean = string.gsub(txt, "[%s_,]", "")
+	-- Match numbers with optional suffix (e.g., 1.25QA, 500M, 12,345)
 	local numStr, sufStr = string.match(string.upper(clean), "([+-]?%d+%.?%d*)([A-Z]*)")
 	if not numStr then return nil end
 	local n = tonumber(numStr)
@@ -388,6 +387,7 @@ local function readPlayerStatValue(statKey)
 		end
 	end
 
+	-- Check player attributes
 	for _, alias in ipairs(aliases) do
 		for attrName, attrVal in pairs(player:GetAttributes()) do
 			if string.lower(attrName) == alias or string.find(string.lower(attrName), alias, 1, true) then
@@ -400,6 +400,7 @@ local function readPlayerStatValue(statKey)
 		end
 	end
 
+	-- Check PlayerGui stat labels as fallback
 	local pGui = player:FindFirstChildOfClass("PlayerGui")
 	if pGui then
 		for _, desc in ipairs(pGui:GetDescendants()) do
@@ -1323,7 +1324,6 @@ player.CharacterAdded:Connect(function(char)
 	cachedTargetModel = nil
 	cachedTargetPart = nil
 	lastNpcScanTime = 0
-	lastBringTime = 0
 	originalDescriptionCache = nil
 
 	local hum = char:WaitForChild("Humanoid", 8)
@@ -2259,7 +2259,6 @@ makeSearchDropdownRow(
 		cachedTargetModel = nil
 		cachedTargetPart = nil
 		lastNpcScanTime = 0
-		lastBringTime = 0
 		npcTargetStatus.Text = "Target: " .. spot.Name .. (npcFarmEnabled and " (Scanning)" or " (Idle)")
 		if npcFarmEnabled then
 			local pos = spot.Position + CONFIG.SPOT_OFFSET
@@ -2275,11 +2274,10 @@ makeToggleRow(
 	3,
 	"🧲",
 	"Auto Bring NPC",
-	"Pulls nearby living NPCs in front of you on a cooldown without locking movement.",
+	"Pulls nearby living NPCs right in front of you without locking your movement.",
 	bringNpcActive,
 	function(val)
 		bringNpcActive = val
-		lastBringTime = 0
 		pushLog("Auto Bring NPC: " .. (val and "ON" or "OFF"))
 	end
 )
@@ -2293,7 +2291,6 @@ makeToggleRow(
 	bringOnlySelected,
 	function(val)
 		bringOnlySelected = val
-		lastBringTime = 0
 		pushLog("Bring Only Selected NPC: " .. (val and "ON" or "OFF"))
 	end
 )
@@ -2321,7 +2318,6 @@ npcFarmToggleBtn.MouseButton1Click:Connect(function()
 		cachedTargetModel = nil
 		cachedTargetPart = nil
 		lastNpcScanTime = 0
-		lastBringTime = 0
 		local spot = getSelectedNpcSpot()
 		local pos = spot.Position + CONFIG.SPOT_OFFSET
 		teleportOnceToPosition(pos)
@@ -2875,7 +2871,7 @@ local WIKI_ITEMS = {
 	{ Title = "Separated Stat & Token Estimators",            Meta = "Stat estimator tracks per-tick/interval gains; Token estimator multiplies tokens/min by min/hr/day" },
 	{ Title = "Special Locations",                            Meta = "Stone • Blue Crystal • Blue Star 1B • Green Star 100B • Red Star 10T" },
 	{ Title = "NPC Targets & Spots",                          Meta = "Bully • Gangster • Crusher • Scarface • The Bolt • Primal" },
-	{ Title = "Auto Bring + Sphere Punch",                    Meta = "Pulls living NPCs in front of you on a cooldown & fires { 'Skill_SpherePunch', aimVec }" },
+	{ Title = "Auto Bring + Sphere Punch",                    Meta = "Pulls living NPCs in front of you & fires { 'Skill_SpherePunch', aimVec }" },
 	{ Title = "Return & Re-Equip on Death",                   Meta = "Returns to last spot and re-equips grinding tool after respawn" },
 }
 
@@ -3324,15 +3320,7 @@ end
 local function bringNearbyNPCs(hrp, preferredName)
 	if not (npcFarmEnabled and bringNpcActive and hrp and hrp.Parent) then return 0 end
 
-	local now = os.clock()
-	if (now - lastBringTime) < CONFIG.BRING_COOLDOWN then
-		return 0
-	end
-	lastBringTime = now
-
 	local candidates = collectLivingNPCs(hrp.Position, preferredName, bringOnlySelected)
-	if #candidates == 0 then return 0 end
-
 	local forward = hrp.CFrame.LookVector
 	local flatForward = Vector3.new(forward.X, 0, forward.Z)
 	if flatForward.Magnitude < 0.05 then
@@ -3343,42 +3331,27 @@ local function bringNearbyNPCs(hrp, preferredName)
 
 	local bringCenter = hrp.Position + (flatForward * CONFIG.BRING_DISTANCE)
 	local broughtCount = 0
-	local maxCount = math.min(#candidates, CONFIG.BRING_MAX_COUNT)
 
-	for idx = 1, maxCount do
-		local entry = candidates[idx]
+	for idx, entry in ipairs(candidates) do
+		if broughtCount >= CONFIG.BRING_MAX_COUNT then break end
 		local model = entry.Model
-		local root = entry.Root
-		local hum = model and model:FindFirstChildOfClass("Humanoid")
-
-		if model and model.Parent and root and root.Parent and hum and hum.Health > 0 then
-			local spread = ((idx - 1) - ((maxCount - 1) * 0.5)) * 2.4
+		local hum = model:FindFirstChildOfClass("Humanoid")
+		if model.Parent and hum and hum.Health > 0 then
+			local spread = ((idx - 1) - ((math.min(#candidates, CONFIG.BRING_MAX_COUNT) - 1) * 0.5)) * 2.4
 			local sideVec = Vector3.new(-flatForward.Z, 0, flatForward.X) * spread
 			local destPos = bringCenter + sideVec
+			local destCFrame = CFrame.lookAt(destPos, Vector3.new(hrp.Position.X, destPos.Y, hrp.Position.Z))
 
-			if (root.Position - destPos).Magnitude > 2.5 then
-				local destCFrame = CFrame.lookAt(destPos, Vector3.new(hrp.Position.X, destPos.Y, hrp.Position.Z))
-				pcall(function()
-					for _, part in ipairs(model:GetDescendants()) do
-						if part:IsA("BasePart") then
-							part.AssemblyLinearVelocity = Vector3.zero
-							part.AssemblyAngularVelocity = Vector3.zero
-							part.Anchored = true
-						end
+			pcall(function()
+				for _, part in ipairs(model:GetDescendants()) do
+					if part:IsA("BasePart") then
+						part.AssemblyLinearVelocity = Vector3.zero
+						part.AssemblyAngularVelocity = Vector3.zero
 					end
-					model:PivotTo(destCFrame)
-					task.delay(0.05, function()
-						if model and model.Parent then
-							for _, part in ipairs(model:GetDescendants()) do
-								if part:IsA("BasePart") then
-									part.Anchored = false
-								end
-							end
-						end
-					end)
-				end)
-				broughtCount += 1
-			end
+				end
+				model:PivotTo(destCFrame)
+			end)
+			broughtCount += 1
 		end
 	end
 
@@ -3425,7 +3398,7 @@ end
 
 local STAT_DETECT_ORDER = { "FS", "BT", "PSY", "MS", "JF", "TOKENS" }
 
-local fpsAccum, fpsFrames, clockAccum, toolAccum, statTrackAccum = 0, 0, 0, 0, 0
+local fpsAccum, fpsFrames, clockAccum, bringAccum, toolAccum, statTrackAccum = 0, 0, 0, 0, 0, 0
 RunService.Heartbeat:Connect(function(dt)
 	clockAccum += dt
 	if clockAccum >= 0.30 then
@@ -3474,8 +3447,10 @@ RunService.Heartbeat:Connect(function(dt)
 
 	local spot = getSelectedNpcSpot()
 
+	bringAccum += dt
 	local pulled = 0
-	if bringNpcActive then
+	if bringNpcActive and bringAccum >= 0.12 then
+		bringAccum = 0
 		pulled = bringNearbyNPCs(hrp, spot.Name)
 	end
 
@@ -3508,4 +3483,3 @@ task.spawn(function()
 		task.wait(0.05)
 	end
 end)
-```[cite: 2]
