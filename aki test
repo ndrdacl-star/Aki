@@ -1,195 +1,464 @@
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local camera = Workspace.CurrentCamera
 
-local PROXIMITY_RANGE = 25
-local COOLDOWN_SECONDS = 1.0
-local SKILL_NAME = "Skill_SpherePunch"
+local UI_CONFIG = {
+	TITLE = "RYU",
+	SUBTITLE = "CRIMSON • HUB",
+	BACKGROUND_IMAGE = "rbxassetid://140365223312854",
+	MINIMIZED_LOGO_IMAGE = "rbxassetid://140365223312854",
+	MINIMIZED_BUBBLE_SIZE = 50,
+	MIN_W = 420,
+	MIN_H = 265,
+	SMALL_W = 460,
+	SMALL_H = 300,
+	DEFAULT_W = 600,
+	DEFAULT_H = 385,
+}
 
-local farmingEnabled = false
-local isMinimized = false
-local lastCastTime = 0
-local currentTargetRoot: BasePart? = nil
+local C = {
+	bg = Color3.fromRGB(10, 11, 15),
+	sidebar = Color3.fromRGB(15, 16, 22),
+	card = Color3.fromRGB(20, 22, 30),
+	cardAlt = Color3.fromRGB(16, 18, 25),
+	header = Color3.fromRGB(15, 17, 23),
+	stroke = Color3.fromRGB(78, 82, 102),
+	accent = Color3.fromRGB(228, 62, 74),
+	accentSoft = Color3.fromRGB(135, 38, 48),
+	text = Color3.fromRGB(247, 248, 252),
+	sub = Color3.fromRGB(164, 169, 186),
+	pillOff = Color3.fromRGB(40, 43, 56),
+	pillOn = Color3.fromRGB(52, 156, 102),
+	knob = Color3.fromRGB(248, 249, 252),
+	navActive = Color3.fromRGB(36, 28, 35),
+	navIdle = Color3.fromRGB(15, 16, 22),
+	btnIdle = Color3.fromRGB(28, 31, 41),
+	btnHover = Color3.fromRGB(42, 46, 60),
+	btnActive = Color3.fromRGB(172, 44, 58),
+}
 
--- Build UI immediately so it always shows
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "SpherePunchFarmGui"
-screenGui.ResetOnSpawn = false
-screenGui.Enabled = true
-screenGui.Parent = playerGui
+local TWEEN_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local TWEEN_MED = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local TWEEN_WINDOW = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.fromOffset(240, 120)
-mainFrame.Position = UDim2.new(0, 20, 0.5, -60)
-mainFrame.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
-mainFrame.BorderSizePixel = 0
-mainFrame.Visible = true
-mainFrame.Parent = screenGui
-Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
+local function create(class, props, parent)
+	local inst = Instance.new(class)
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
 
-local topBar = Instance.new("Frame")
-topBar.Name = "TopBar"
-topBar.Size = UDim2.new(1, 0, 0, 34)
-topBar.BackgroundColor3 = Color3.fromRGB(40, 43, 52)
-topBar.BorderSizePixel = 0
-topBar.Parent = mainFrame
-Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 8)
+local function tween(inst, info, props)
+	local t = TweenService:Create(inst, info, props)
+	t:Play()
+	return t
+end
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Size = UDim2.new(1, -44, 1, 0)
-titleLabel.Position = UDim2.fromOffset(10, 0)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Sphere Punch"
-titleLabel.TextColor3 = Color3.fromRGB(245, 245, 245)
-titleLabel.TextSize = 14
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Parent = topBar
+local function round(parent, radius)
+	return create("UICorner", { CornerRadius = UDim.new(0, radius or 16) }, parent)
+end
 
-local minMaxButton = Instance.new("TextButton")
-minMaxButton.Name = "MinMaxButton"
-minMaxButton.Size = UDim2.fromOffset(26, 26)
-minMaxButton.Position = UDim2.new(1, -30, 0.5, -13)
-minMaxButton.BackgroundColor3 = Color3.fromRGB(60, 64, 76)
-minMaxButton.Text = "-"
-minMaxButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-minMaxButton.TextSize = 16
-minMaxButton.Font = Enum.Font.GothamBold
-minMaxButton.Parent = topBar
-Instance.new("UICorner", minMaxButton).CornerRadius = UDim.new(0, 6)
+local function sphere(parent)
+	return create("UICorner", { CornerRadius = UDim.new(1, 0) }, parent)
+end
 
-local contentFrame = Instance.new("Frame")
-contentFrame.Name = "ContentFrame"
-contentFrame.Size = UDim2.new(1, -20, 1, -46)
-contentFrame.Position = UDim2.fromOffset(10, 40)
-contentFrame.BackgroundTransparency = 1
-contentFrame.Visible = true
-contentFrame.Parent = mainFrame
+local function border(parent, color, thickness, transparency)
+	return create("UIStroke", {
+		Color = color or C.stroke,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0.45,
+	}, parent)
+end
 
-local enableButton = Instance.new("TextButton")
-enableButton.Name = "EnableButton"
-enableButton.Size = UDim2.new(1, 0, 1, 0)
-enableButton.BackgroundColor3 = Color3.fromRGB(170, 55, 55)
-enableButton.Text = "NPC Farming: OFF"
-enableButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-enableButton.TextSize = 14
-enableButton.Font = Enum.Font.GothamBold
-enableButton.Parent = contentFrame
-Instance.new("UICorner", enableButton).CornerRadius = UDim.new(0, 6)
+local function makeScrollList(parent, visible)
+	local sf = create("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollingEnabled = true,
+		Active = true,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = C.accent,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Visible = visible == true,
+	}, parent)
 
-local function setFarmingState(state: boolean)
-	farmingEnabled = state
-	if farmingEnabled then
-		enableButton.Text = "NPC Farming: ON"
-		enableButton.BackgroundColor3 = Color3.fromRGB(45, 155, 85)
-	else
-		enableButton.Text = "NPC Farming: OFF"
-		enableButton.BackgroundColor3 = Color3.fromRGB(170, 55, 55)
-		currentTargetRoot = nil
-		if camera.CameraType == Enum.CameraType.Scriptable then
-			camera.CameraType = Enum.CameraType.Custom
+	create("UIListLayout", {
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, sf)
+
+	create("UIPadding", {
+		PaddingRight = UDim.new(0, 4),
+		PaddingBottom = UDim.new(0, 14),
+	}, sf)
+
+	return sf
+end
+
+local function makeToggleRow(parent, order, titleText, descText, initialState, onChanged)
+	local row = create("Frame", {
+		LayoutOrder = order,
+		Size = UDim2.new(1, 0, 0, 62),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+	}, parent)
+	round(row, 16)
+	border(row)
+
+	create("TextLabel", {
+		Position = UDim2.fromOffset(14, 9),
+		Size = UDim2.new(1, -84, 0, 18),
+		BackgroundTransparency = 1,
+		Text = titleText,
+		TextColor3 = C.text,
+		TextSize = 13,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+
+	create("TextLabel", {
+		Position = UDim2.fromOffset(14, 28),
+		Size = UDim2.new(1, -84, 0, 24),
+		BackgroundTransparency = 1,
+		Text = descText,
+		TextColor3 = C.sub,
+		TextSize = 10,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+	}, row)
+
+	local state = initialState == true
+	local pill = create("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(48, 26),
+		BackgroundColor3 = state and C.pillOn or C.pillOff,
+		AutoButtonColor = false,
+		Text = "",
+	}, row)
+	sphere(pill)
+	border(pill)
+
+	local knob = create("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundColor3 = C.knob,
+		BorderSizePixel = 0,
+	}, pill)
+	sphere(knob)
+
+	pill.MouseButton1Click:Connect(function()
+		state = not state
+		tween(pill, TWEEN_FAST, { BackgroundColor3 = state and C.pillOn or C.pillOff })
+		tween(knob, TWEEN_FAST, { Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0) })
+		if onChanged then
+			onChanged(state)
 		end
+	end)
+
+	return row
+end
+
+local gui = create("ScreenGui", {
+	Name = "CustomHubUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+}, playerGui)
+
+local bubbleSize = UI_CONFIG.MINIMIZED_BUBBLE_SIZE
+local miniBubble = create("TextButton", {
+	Name = "MiniBubble",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(58, 98),
+	Size = UDim2.fromOffset(bubbleSize, bubbleSize),
+	BackgroundColor3 = C.bg,
+	AutoButtonColor = false,
+	ClipsDescendants = true,
+	Text = UI_CONFIG.TITLE,
+	TextColor3 = C.text,
+	TextSize = 13,
+	Font = Enum.Font.GothamBlack,
+	Visible = false,
+	ZIndex = 400,
+}, gui)
+sphere(miniBubble)
+border(miniBubble, C.accent, 2, 0.05)
+
+if UI_CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
+	create("ImageLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = UI_CONFIG.MINIMIZED_LOGO_IMAGE,
+		ImageTransparency = 0.2,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 398,
+	}, miniBubble)
+end
+
+local win = create("Frame", {
+	Name = "MainWindow",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(UI_CONFIG.DEFAULT_W, UI_CONFIG.DEFAULT_H),
+	BackgroundColor3 = C.bg,
+	BorderSizePixel = 0,
+	Active = true,
+	ClipsDescendants = true,
+}, gui)
+round(win, 22)
+border(win, C.accentSoft, 1.3, 0.25)
+
+if UI_CONFIG.BACKGROUND_IMAGE ~= "" then
+	local bgImg = create("ImageLabel", {
+		Name = "UIBackgroundImage",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = UI_CONFIG.BACKGROUND_IMAGE,
+		ImageTransparency = 0.14,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 0,
+	}, win)
+
+	create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.bg,
+		BackgroundTransparency = 0.62,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, bgImg)
+end
+
+local topBar = create("Frame", {
+	Size = UDim2.new(1, 0, 0, 42),
+	BackgroundColor3 = C.header,
+	BackgroundTransparency = UI_CONFIG.BACKGROUND_IMAGE ~= "" and 0.22 or 0,
+	BorderSizePixel = 0,
+	ZIndex = 10,
+}, win)
+round(topBar, 22)
+border(topBar, C.stroke, 1, 0.55)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(16, 0),
+	Size = UDim2.new(1, -130, 1, 0),
+	BackgroundTransparency = 1,
+	RichText = true,
+	Text = string.format("<font color='#e43e4a'><b>%s</b></font>  <font color='#c5c9dc'>%s</font>", UI_CONFIG.TITLE, UI_CONFIG.SUBTITLE),
+	TextColor3 = C.text,
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 11,
+}, topBar)
+
+local minBtn = create("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -74, 0.5, 0),
+	Size = UDim2.fromOffset(24, 24),
+	BackgroundColor3 = C.card,
+	AutoButtonColor = false,
+	Text = "—",
+	TextColor3 = C.text,
+	TextSize = 12,
+	Font = Enum.Font.GothamBold,
+	ZIndex = 11,
+}, topBar)
+sphere(minBtn)
+border(minBtn)
+
+local sizeToggleBtn = create("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -44, 0.5, 0),
+	Size = UDim2.fromOffset(24, 24),
+	BackgroundColor3 = C.card,
+	AutoButtonColor = false,
+	Text = "■",
+	TextColor3 = C.text,
+	TextSize = 10,
+	Font = Enum.Font.GothamBold,
+	ZIndex = 11,
+}, topBar)
+sphere(sizeToggleBtn)
+border(sizeToggleBtn)
+
+local closeBtn = create("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -14, 0.5, 0),
+	Size = UDim2.fromOffset(24, 24),
+	BackgroundColor3 = C.card,
+	AutoButtonColor = false,
+	Text = "X",
+	TextColor3 = C.text,
+	TextSize = 11,
+	Font = Enum.Font.GothamBold,
+	ZIndex = 11,
+}, topBar)
+sphere(closeBtn)
+border(closeBtn)
+
+local sidebar = create("ScrollingFrame", {
+	Name = "Sidebar",
+	Position = UDim2.fromOffset(8, 48),
+	Size = UDim2.new(0, 152, 1, -56),
+	BackgroundColor3 = C.sidebar,
+	BackgroundTransparency = UI_CONFIG.BACKGROUND_IMAGE ~= "" and 0.30 or 0,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = C.accent,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ZIndex = 5,
+}, win)
+round(sidebar, 18)
+border(sidebar, C.stroke, 1, 0.55)
+
+create("UIListLayout", {
+	Padding = UDim.new(0, 5),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, sidebar)
+
+create("UIPadding", {
+	PaddingTop = UDim.new(0, 8),
+	PaddingLeft = UDim.new(0, 7),
+	PaddingRight = UDim.new(0, 7),
+	PaddingBottom = UDim.new(0, 14),
+}, sidebar)
+
+local rightPane = create("Frame", {
+	Name = "RightPane",
+	Position = UDim2.fromOffset(168, 50),
+	Size = UDim2.new(1, -178, 1, -58),
+	BackgroundTransparency = 1,
+	ZIndex = 5,
+}, win)
+
+local pageTitleLbl = create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 24),
+	BackgroundTransparency = 1,
+	Text = "General",
+	TextColor3 = C.text,
+	TextSize = 18,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, rightPane)
+
+local pageBody = create("Frame", {
+	Position = UDim2.fromOffset(0, 32),
+	Size = UDim2.new(1, 0, 1, -32),
+	BackgroundTransparency = 1,
+}, rightPane)
+
+local TABS = { "General", "Controls", "Settings" }
+local pages, navRows, navBars = {}, {}, {}
+
+local function switchTab(name)
+	pageTitleLbl.Text = name
+	for k, page in pairs(pages) do
+		page.Visible = (k == name)
+	end
+	for k, row in pairs(navRows) do
+		local active = (k == name)
+		tween(row, TWEEN_FAST, { BackgroundColor3 = active and C.navActive or C.navIdle })
+		navBars[k].Visible = active
 	end
 end
 
-minMaxButton.Activated:Connect(function()
-	isMinimized = not isMinimized
-	contentFrame.Visible = not isMinimized
-	minMaxButton.Text = isMinimized and "+" or "-"
+for i, tabName in ipairs(TABS) do
+	local btn = create("TextButton", {
+		LayoutOrder = i,
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = (i == 1) and C.navActive or C.navIdle,
+		AutoButtonColor = false,
+		Text = "     " .. tabName,
+		TextColor3 = C.text,
+		TextSize = 11,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	}, sidebar)
+	sphere(btn)
 
-	local targetSize = isMinimized and UDim2.fromOffset(240, 34) or UDim2.fromOffset(240, 120)
-	local tween = TweenService:Create(mainFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = targetSize,
-	})
-	tween:Play()
-end)
+	local bar = create("Frame", {
+		Position = UDim2.fromOffset(7, 7),
+		Size = UDim2.fromOffset(4, 18),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+		Visible = (i == 1),
+		ZIndex = 7,
+	}, btn)
+	sphere(bar)
 
-enableButton.Activated:Connect(function()
-	setFarmingState(not farmingEnabled)
-end)
-
--- Resolve Workspace/ReplicatedStorage dependencies after UI is visible
-local npcFolder = Workspace:FindFirstChild("NPCs") or Workspace:WaitForChild("NPCs", 10)
-local remote = ReplicatedStorage:FindFirstChild("RemoteEvent") or ReplicatedStorage:WaitForChild("RemoteEvent", 10)
-
-local function findNearestNpcRoot(origin: Vector3): BasePart?
-	if not npcFolder then
-		return nil
-	end
-	local bestRoot: BasePart? = nil
-	local bestDist = PROXIMITY_RANGE
-
-	for _, npc in ipairs(npcFolder:GetChildren()) do
-		if npc:IsA("Model") then
-			local humanoid = npc:FindFirstChildOfClass("Humanoid")
-			local root = npc:FindFirstChild("HumanoidRootPart")
-			if humanoid and root and root:IsA("BasePart") and humanoid.Health > 0 then
-				local dist = (root.Position - origin).Magnitude
-				if dist <= bestDist then
-					bestDist = dist
-					bestRoot = root
-				end
-			end
-		end
-	end
-
-	return bestRoot
+	navRows[tabName] = btn
+	navBars[tabName] = bar
+	pages[tabName] = makeScrollList(pageBody, i == 1)
+	btn.MouseButton1Click:Connect(function()
+		switchTab(tabName)
+	end)
 end
 
-local function fireSpherePunch(targetPos: Vector3)
-	if not remote or not remote:IsA("RemoteEvent") then
-		return
-	end
-	local args = {
-		{
-			SKILL_NAME,
-			targetPos,
-		},
-	}
-	remote:FireServer(table.unpack(args))
-end
+-- Example Studio control wired to your own game logic
+makeToggleRow(pages["Controls"], 1, "Example Feature", "Connect your own game toggle here.", false, function(enabled)
+	print("Example Feature toggled:", enabled)
+end)
 
-RunService.RenderStepped:Connect(function()
-	if not farmingEnabled then
-		return
-	end
+-- Window drag + minimize/expand/close
+local dragging, dragStartM, dragStartP = false, nil, nil
+local isSmall = false
 
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then
-		return
-	end
-
-	currentTargetRoot = findNearestNpcRoot(root.Position)
-	if currentTargetRoot then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local camPos = camera.CFrame.Position
-		camera.CFrame = CFrame.lookAt(camPos, currentTargetRoot.Position)
-	elseif camera.CameraType == Enum.CameraType.Scriptable then
-		camera.CameraType = Enum.CameraType.Custom
+topBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if input.Position.X >= minBtn.AbsolutePosition.X - 4 then return end
+		dragging = true
+		dragStartM = input.Position
+		dragStartP = win.Position
 	end
 end)
 
-task.spawn(function()
-	while true do
-		if farmingEnabled then
-			local character = player.Character
-			local root = character and character:FindFirstChild("HumanoidRootPart")
-			if root and root:IsA("BasePart") then
-				local targetRoot = currentTargetRoot or findNearestNpcRoot(root.Position)
-				if targetRoot and (os.clock() - lastCastTime) >= COOLDOWN_SECONDS then
-					lastCastTime = os.clock()
-					fireSpherePunch(targetRoot.Position)
-				end
-			end
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and dragStartM and dragStartP then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStartM
+			win.Position = UDim2.new(dragStartP.X.Scale, dragStartP.X.Offset + delta.X, dragStartP.Y.Scale, dragStartP.Y.Offset + delta.Y)
 		end
-		task.wait(0.1)
 	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+	win.Visible = false
+	miniBubble.Visible = true
+	tween(miniBubble, TWEEN_MED, { Size = UDim2.fromOffset(bubbleSize, bubbleSize) })
+end)
+
+miniBubble.MouseButton1Click:Connect(function()
+	miniBubble.Visible = false
+	win.Visible = true
+	local targetSize = isSmall and UDim2.fromOffset(UI_CONFIG.SMALL_W, UI_CONFIG.SMALL_H) or UDim2.fromOffset(UI_CONFIG.DEFAULT_W, UI_CONFIG.DEFAULT_H)
+	tween(win, TWEEN_WINDOW, { Size = targetSize })
+end)
+
+sizeToggleBtn.MouseButton1Click:Connect(function()
+	isSmall = not isSmall
+	sizeToggleBtn.Text = isSmall and "❐" or "■"
+	local targetSize = isSmall and UDim2.fromOffset(UI_CONFIG.SMALL_W, UI_CONFIG.SMALL_H) or UDim2.fromOffset(UI_CONFIG.DEFAULT_W, UI_CONFIG.DEFAULT_H)
+	tween(win, TWEEN_MED, { Size = targetSize })
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	gui:Destroy()
 end)
