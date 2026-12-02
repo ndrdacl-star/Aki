@@ -99,31 +99,32 @@ local CONFIG = {
 	NPC_SCAN_INTERVAL     = 0.25,
 
 	-- Bring NPC settings (only selected mobs + cooldown after respawn)
-	BRING_NPC_ENABLED     = false,
-	BRING_ONLY_SELECTED   = true,
-	BRING_DISTANCE        = 8,
-	BRING_MAX_COUNT       = 10,
-	BRING_PULL_INTERVAL   = 0.25,
-	BRING_RESPAWN_COOLDOWN = 1.5, -- Seconds after a mob respawns before bringing it
+	BRING_NPC_ENABLED      = false,
+	BRING_ONLY_SELECTED    = true,
+	BRING_DISTANCE         = 8,
+	BRING_MAX_COUNT        = 10,
+	BRING_PULL_INTERVAL    = 0.25,
+	BRING_RESPAWN_COOLDOWN = 1.5,
 
-	-- Sphere Punch skill settings (1s cooldown)
-	SPHERE_PUNCH_ENABLED  = true,
-	USE_FIXED_SPHERE_POS  = false,
-	FIXED_SPHERE_POS      = Vector3.new(-10327.18359375, 1555.063720703125, 7067.6455078125),
-	SPHERE_PUNCH_COOLDOWN = 1.0,
-	SKILL_DELAY           = 1.0,
+	-- Sphere Punch skill settings (1s cooldown + near-NPC range check)
+	SPHERE_PUNCH_ENABLED   = true,
+	SPHERE_PUNCH_RANGE     = 65,
+	USE_FIXED_SPHERE_POS   = false,
+	FIXED_SPHERE_POS       = Vector3.new(-10327.18359375, 1555.063720703125, 7067.6455078125),
+	SPHERE_PUNCH_COOLDOWN  = 1.0,
+	SKILL_DELAY            = 1.0,
 
 	-- Extra settings
-	ANTI_AFK_ENABLED      = false,
-	SHOW_FPS_ENABLED      = false,
-	HIDE_NAME_ENABLED     = false,
-	FAKE_USERNAME         = "",
-	MIN_W                 = 420,
-	MIN_H                 = 265,
-	SMALL_W               = 460,
-	SMALL_H               = 300,
-	DEFAULT_W             = 600,
-	DEFAULT_H             = 385,
+	ANTI_AFK_ENABLED       = false,
+	SHOW_FPS_ENABLED       = false,
+	HIDE_NAME_ENABLED      = false,
+	FAKE_USERNAME          = "",
+	MIN_W                  = 420,
+	MIN_H                  = 265,
+	SMALL_W                = 460,
+	SMALL_H                = 300,
+	DEFAULT_W              = 600,
+	DEFAULT_H              = 385,
 }
 
 local C = {
@@ -185,7 +186,6 @@ local cachedTargetModel = nil
 local cachedTargetPart = nil
 local lastNpcScanTime = 0
 
--- Tracks mob respawn state so each mob is only brought after respawning + respawn cooldown
 local mobRespawnTracker = setmetatable({}, { __mode = "k" })
 
 local copiedTargetUserId = nil
@@ -665,6 +665,7 @@ local function makeBadge(parent, symbol, accentColor)
 	return badge
 end
 
+-- Consistent right-aligned toggle pill (48x26, -14px right margin) across every tab
 local function makeToggleRow(parent, order, symbol, titleText, descText, initialState, onChanged)
 	local row = create("Frame", {
 		LayoutOrder = order,
@@ -680,7 +681,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 10),
-		Size = UDim2.new(1, -118, 0, 18),
+		Size = UDim2.new(1, -126, 0, 18),
 		BackgroundTransparency = 1,
 		Text = titleText,
 		TextColor3 = C.text,
@@ -692,7 +693,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 29),
-		Size = UDim2.new(1, -118, 0, 28),
+		Size = UDim2.new(1, -126, 0, 28),
 		BackgroundTransparency = 1,
 		Text = descText,
 		TextColor3 = C.sub,
@@ -705,7 +706,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 	local state = initialState == true
 	local pill = create("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -14, 0.5, 0),
 		Size = UDim2.fromOffset(48, 26),
 		BackgroundColor3 = state and C.pillOn or C.pillOff,
 		AutoButtonColor = false,
@@ -716,7 +717,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 
 	local knob = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0),
+		Position = state and UDim2.fromOffset(25, 0.5) or UDim2.fromOffset(3, 0.5),
 		Size = UDim2.fromOffset(20, 20),
 		BackgroundColor3 = C.knob,
 		BorderSizePixel = 0,
@@ -726,7 +727,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 	local function setState(newVal, silent)
 		state = newVal == true
 		tween(pill, TWEEN_FAST, { BackgroundColor3 = state and C.pillOn or C.pillOff })
-		tween(knob, TWEEN_FAST, { Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0) })
+		tween(knob, TWEEN_FAST, { Position = state and UDim2.fromOffset(25, 0.5) or UDim2.fromOffset(3, 0.5) })
 		if not silent and onChanged then
 			onChanged(state)
 		end
@@ -754,7 +755,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 9),
-		Size = UDim2.new(1, -142, 0, 18),
+		Size = UDim2.new(1, -146, 0, 18),
 		BackgroundTransparency = 1,
 		Text = titleText,
 		TextColor3 = C.text,
@@ -766,7 +767,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 27),
-		Size = UDim2.new(1, -142, 0, 26),
+		Size = UDim2.new(1, -146, 0, 26),
 		BackgroundTransparency = 1,
 		Text = descText,
 		TextColor3 = C.sub,
@@ -778,7 +779,7 @@ local function makeActionRow(parent, order, symbol, titleText, descText, btnLabe
 
 	local btn = create("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -14, 0.5, 0),
 		Size = UDim2.fromOffset(78, 28),
 		BackgroundColor3 = C.btnIdle,
 		AutoButtonColor = false,
@@ -821,7 +822,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 10),
-		Size = UDim2.new(1, -214, 0, 18),
+		Size = UDim2.new(1, -216, 0, 18),
 		BackgroundTransparency = 1,
 		Text = titleText,
 		TextColor3 = C.text,
@@ -834,7 +835,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 29),
-		Size = UDim2.new(1, -214, 0, 28),
+		Size = UDim2.new(1, -216, 0, 28),
 		BackgroundTransparency = 1,
 		Text = descText,
 		TextColor3 = C.sub,
@@ -854,7 +855,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 
 	local selectorBtn = create("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -14, 0.5, 0),
 		Size = UDim2.fromOffset(154, 32),
 		BackgroundColor3 = C.cardAlt,
 		AutoButtonColor = false,
@@ -870,7 +871,7 @@ local function makeSearchDropdownRow(parent, order, symbol, titleText, descText,
 	border(selectorBtn, C.stroke, 1, 0.35)
 
 	local menu = create("Frame", {
-		Position = UDim2.new(1, -166, 0, 68),
+		Position = UDim2.new(1, -168, 0, 68),
 		Size = UDim2.fromOffset(154, 168),
 		BackgroundColor3 = C.dropdownBg,
 		BorderSizePixel = 0,
@@ -2153,7 +2154,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 8),
-		Size = UDim2.new(1, -148, 0, 18),
+		Size = UDim2.new(1, -150, 0, 18),
 		BackgroundTransparency = 1,
 		Text = spot.Name,
 		TextColor3 = C.text,
@@ -2164,7 +2165,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 
 	create("TextLabel", {
 		Position = UDim2.fromOffset(52, 26),
-		Size = UDim2.new(1, -148, 0, 16),
+		Size = UDim2.new(1, -150, 0, 16),
 		BackgroundTransparency = 1,
 		Text = string.format("[%s] %d, %d, %d", spot.Group, spot.CFrame.X, spot.CFrame.Y, spot.CFrame.Z),
 		TextColor3 = C.sub,
@@ -2175,7 +2176,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 
 	local tpBtn = create("TextButton", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -14, 0.5, 0),
 		Size = UDim2.fromOffset(78, 28),
 		BackgroundColor3 = C.btnIdle,
 		AutoButtonColor = false,
@@ -2214,7 +2215,7 @@ makeBadge(npcStatusRow, "⚔", C.accent)
 
 create("TextLabel", {
 	Position = UDim2.fromOffset(52, 10),
-	Size = UDim2.new(1, -120, 0, 18),
+	Size = UDim2.new(1, -126, 0, 18),
 	BackgroundTransparency = 1,
 	Text = "Auto Farm NPC",
 	TextColor3 = C.text,
@@ -2225,7 +2226,7 @@ create("TextLabel", {
 
 local npcTargetStatus = create("TextLabel", {
 	Position = UDim2.fromOffset(52, 29),
-	Size = UDim2.new(1, -120, 0, 26),
+	Size = UDim2.new(1, -126, 0, 26),
 	BackgroundTransparency = 1,
 	Text = "Target: " .. getSelectedNpcSpot().Name .. " (Idle)",
 	TextColor3 = C.sub,
@@ -2237,7 +2238,7 @@ local npcTargetStatus = create("TextLabel", {
 
 local npcFarmToggleBtn = create("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.5, 0),
+	Position = UDim2.new(1, -14, 0.5, 0),
 	Size = UDim2.fromOffset(56, 28),
 	BackgroundColor3 = C.btnIdle,
 	AutoButtonColor = false,
@@ -2303,7 +2304,7 @@ makeToggleRow(
 	5,
 	"✦",
 	"Sphere Punch (1s CD)",
-	"Fires Skill_SpherePunch on a 1s cooldown when near your selected living mob.",
+	"Fires Skill_SpherePunch every 1s when near your living selected mob.",
 	spherePunchActive,
 	function(val)
 		spherePunchActive = val
@@ -2349,7 +2350,7 @@ makeBadge(statControlRow, "▲", C.accent)
 
 create("TextLabel", {
 	Position = UDim2.fromOffset(52, 10),
-	Size = UDim2.new(1, -120, 0, 18),
+	Size = UDim2.new(1, -126, 0, 18),
 	BackgroundTransparency = 1,
 	Text = "Auto Farm Stats",
 	TextColor3 = C.text,
@@ -2360,7 +2361,7 @@ create("TextLabel", {
 
 local statStatusLbl = create("TextLabel", {
 	Position = UDim2.fromOffset(52, 29),
-	Size = UDim2.new(1, -120, 0, 26),
+	Size = UDim2.new(1, -126, 0, 26),
 	BackgroundTransparency = 1,
 	Text = getSelectedStatOption().Name .. " (OFF)",
 	TextColor3 = C.sub,
@@ -2372,7 +2373,7 @@ local statStatusLbl = create("TextLabel", {
 
 local statFarmToggleBtn = create("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.5, 0),
+	Position = UDim2.new(1, -14, 0.5, 0),
 	Size = UDim2.fromOffset(56, 28),
 	BackgroundColor3 = C.btnIdle,
 	AutoButtonColor = false,
@@ -3061,7 +3062,7 @@ create("TextLabel", {
 
 local fakeBox = create("TextBox", {
 	Position = UDim2.fromOffset(14, 30),
-	Size = UDim2.new(1, -156, 0, 30),
+	Size = UDim2.new(1, -158, 0, 30),
 	BackgroundColor3 = C.cardAlt,
 	Text = "",
 	PlaceholderText = "Enter fake name...",
@@ -3076,7 +3077,7 @@ border(fakeBox)
 
 local applyFakeBtn = create("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -82, 0, 30),
+	Position = UDim2.new(1, -84, 0, 30),
 	Size = UDim2.fromOffset(64, 30),
 	BackgroundColor3 = C.btnActive,
 	AutoButtonColor = false,
@@ -3090,7 +3091,7 @@ border(applyFakeBtn)
 
 local resetFakeBtn = create("TextButton", {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 30),
+	Position = UDim2.new(1, -14, 0, 30),
 	Size = UDim2.fromOffset(64, 30),
 	BackgroundColor3 = C.btnIdle,
 	AutoButtonColor = false,
@@ -3218,7 +3219,7 @@ makeBadge(miniRow, "◉", C.text)
 
 create("TextLabel", {
 	Position = UDim2.fromOffset(52, 9),
-	Size = UDim2.new(1, -130, 0, 18),
+	Size = UDim2.new(1, -132, 0, 18),
 	BackgroundTransparency = 1,
 	Text = "Mini Bubble",
 	TextColor3 = C.text,
@@ -3229,7 +3230,7 @@ create("TextLabel", {
 
 create("TextLabel", {
 	Position = UDim2.fromOffset(52, 27),
-	Size = UDim2.new(1, -130, 0, 24),
+	Size = UDim2.new(1, -132, 0, 24),
 	BackgroundTransparency = 1,
 	Text = "Collapse into the compact RYU bubble.",
 	TextColor3 = C.sub,
@@ -3240,7 +3241,7 @@ create("TextLabel", {
 
 local runMiniBtn = create("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.5, 0),
+	Position = UDim2.new(1, -14, 0.5, 0),
 	Size = UDim2.fromOffset(64, 28),
 	BackgroundColor3 = C.btnIdle,
 	AutoButtonColor = false,
@@ -3281,9 +3282,6 @@ local function getNPCRootPart(model)
 		or model.PrimaryPart
 end
 
--- Updates respawn lifecycle for mobs:
--- Once a mob dies (or is removed), its next respawn starts a BRING_RESPAWN_COOLDOWN timer
--- before it is eligible to be pulled by Bring Mob.
 local function syncMobRespawnCooldowns(now)
 	for model, state in pairs(mobRespawnTracker) do
 		local hum = (typeof(model) == "Instance" and model.Parent) and model:FindFirstChildOfClass("Humanoid") or nil
@@ -3301,7 +3299,6 @@ end
 local function canBringRespawnedMob(model, now)
 	local state = mobRespawnTracker[model]
 	if not state then
-		-- Newly seen alive mob: record it without blocking initial farm start
 		mobRespawnTracker[model] = {
 			WasDeadOrMissing = false,
 			RespawnReadyAt = 0,
@@ -3440,18 +3437,40 @@ local function getLivingTargetNPC(fromPos, selectedName)
 	return cachedTargetModel, cachedTargetPart
 end
 
+local cachedSkillRemote = nil
+local function resolveSkillRemote()
+	if cachedSkillRemote and cachedSkillRemote.Parent then
+		return cachedSkillRemote
+	end
+
+	local direct = ReplicatedStorage:FindFirstChild("RemoteEvent")
+	if direct and direct:IsA("RemoteEvent") then
+		cachedSkillRemote = direct
+		return direct
+	end
+
+	for _, desc in ipairs(ReplicatedStorage:GetDescendants()) do
+		if desc:IsA("RemoteEvent") then
+			local n = string.lower(desc.Name)
+			if n == "remoteevent" or string.find(n, "skill", 1, true) or string.find(n, "remote", 1, true) then
+				cachedSkillRemote = desc
+				return desc
+			end
+		end
+	end
+
+	return nil
+end
+
 local function fireSpherePunch(targetPos)
-	local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
-	if not (remote and remote:IsA("RemoteEvent")) then return end
+	local remote = resolveSkillRemote()
+	if not remote then return false end
 
 	local aimVec = CONFIG.USE_FIXED_SPHERE_POS and CONFIG.FIXED_SPHERE_POS or targetPos
-	local args = {
-		{
-			"Skill_SpherePunch",
-			aimVec,
-		},
-	}
-	remote:FireServer(table.unpack(args))
+	local ok = pcall(function()
+		remote:FireServer({ "Skill_SpherePunch", aimVec })
+	end)
+	return ok
 end
 
 local STAT_DETECT_ORDER = { "FS", "BT", "PSY", "MS", "JF", "TOKENS" }
@@ -3517,8 +3536,10 @@ RunService.Heartbeat:Connect(function(dt)
 
 	local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 	if targetModel and targetPart then
-		local bringSuffix = bringNpcActive and (" • Respawn Brought (" .. tostring(pulled) .. ")") or ""
-		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (Alive)" .. bringSuffix
+		local dist = (targetPart.Position - hrp.Position).Magnitude
+		local rangeTag = dist <= CONFIG.SPHERE_PUNCH_RANGE and "Near" or string.format("%.0f studs", dist)
+		local bringSuffix = bringNpcActive and (" • Brought (" .. tostring(pulled) .. ")") or ""
+		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (" .. rangeTag .. ")" .. bringSuffix
 	else
 		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
 	end
@@ -3537,8 +3558,11 @@ task.spawn(function()
 				local targetModel, targetPart = getLivingTargetNPC(hrp.Position, spot.Name)
 				local targetHum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
 				if targetModel and targetPart and targetHum and targetHum.Health > 0 then
-					lastFire = os.clock()
-					fireSpherePunch(targetPart.Position)
+					local dist = (targetPart.Position - hrp.Position).Magnitude
+					if dist <= CONFIG.SPHERE_PUNCH_RANGE then
+						lastFire = os.clock()
+						fireSpherePunch(targetPart.Position)
+					end
 				end
 			end
 		end
