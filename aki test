@@ -25,6 +25,7 @@ local HUNT_CONFIG = {
 	HUNT_RANGE = 30,
 	HUNT_COOLDOWN = 0.8,
 	SKILL_NAME = "Skill_SpherePunch",
+	TARGET_NPC_NAME = "", -- Leave blank for any live NPC in Workspace.NPCs
 }
 
 local C = {
@@ -52,7 +53,7 @@ local TWEEN_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirect
 local TWEEN_MED = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local TWEEN_WINDOW = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-local autoHuntEnabled = false
+local autoHuntNpcEnabled = false
 local lastHuntFire = 0
 
 local function create(class, props, parent)
@@ -113,49 +114,15 @@ local function makeScrollList(parent, visible)
 	return sf
 end
 
-local function makeToggleRow(parent, order, titleText, descText, initialState, onChanged)
-	local row = create("Frame", {
-		LayoutOrder = order,
-		Size = UDim2.new(1, 0, 0, 62),
-		BackgroundColor3 = C.card,
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-	}, parent)
-	round(row, 16)
-	border(row)
-
-	create("TextLabel", {
-		Position = UDim2.fromOffset(14, 9),
-		Size = UDim2.new(1, -84, 0, 18),
-		BackgroundTransparency = 1,
-		Text = titleText,
-		TextColor3 = C.text,
-		TextSize = 13,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, row)
-
-	create("TextLabel", {
-		Position = UDim2.fromOffset(14, 28),
-		Size = UDim2.new(1, -84, 0, 24),
-		BackgroundTransparency = 1,
-		Text = descText,
-		TextColor3 = C.sub,
-		TextSize = 10,
-		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true,
-	}, row)
-
+local function makePillToggle(parent, position, initialState, onChanged)
 	local state = initialState == true
 	local pill = create("TextButton", {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = position,
 		Size = UDim2.fromOffset(48, 26),
 		BackgroundColor3 = state and C.pillOn or C.pillOff,
 		AutoButtonColor = false,
 		Text = "",
-	}, row)
+	}, parent)
 	sphere(pill)
 	border(pill)
 
@@ -177,7 +144,7 @@ local function makeToggleRow(parent, order, titleText, descText, initialState, o
 		end
 	end)
 
-	return row
+	return pill
 end
 
 local gui = create("ScreenGui", {
@@ -369,7 +336,7 @@ local pageBody = create("Frame", {
 	BackgroundTransparency = 1,
 }, rightPane)
 
-local TABS = { "General", "Auto Hunt", "Settings" }
+local TABS = { "General", "Hunting", "Settings" }
 local pages, navRows, navBars = {}, {}, {}
 
 local function switchTab(name)
@@ -418,78 +385,136 @@ for i, tabName in ipairs(TABS) do
 	end)
 end
 
--- Auto Hunt tab controls
-local huntPage = pages["Auto Hunt"]
+-- Two-column container inside the "Hunting" tab
+local huntPage = pages["Hunting"]
 
-local huntStatusLbl = create("TextLabel", {
-	LayoutOrder = 2,
-	Size = UDim2.new(1, 0, 0, 28),
-	BackgroundColor3 = C.cardAlt,
-	Text = "  Status: Idle • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs",
-	TextColor3 = C.sub,
-	TextSize = 11,
-	Font = Enum.Font.GothamMedium,
-	TextXAlignment = Enum.TextXAlignment.Left,
+local columnsRow = create("Frame", {
+	LayoutOrder = 1,
+	Size = UDim2.new(1, 0, 0, 230),
+	BackgroundTransparency = 1,
 }, huntPage)
-round(huntStatusLbl, 12)
-border(huntStatusLbl)
 
-makeToggleRow(
-	huntPage,
-	1,
-	"Auto Hunt NPCs",
-	"Fires Sphere Punch when a live NPC in Workspace.NPCs is within range without freezing movement.",
-	false,
-	function(enabled)
-		autoHuntEnabled = enabled
-		huntStatusLbl.Text = (enabled and "  Status: Active • Range: " or "  Status: Idle • Range: ")
-			.. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs"
-	end
-)
+local colLayout = create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, columnsRow)
 
-local rangeRow = create("Frame", {
-	LayoutOrder = 3,
-	Size = UDim2.new(1, 0, 0, 56),
+-- Column 1: Auto Hunt NPC
+local autoHuntNpcCol = create("Frame", {
+	Name = "AutoHuntNPCColumn",
+	LayoutOrder = 1,
+	Size = UDim2.new(0.54, -4, 1, 0),
 	BackgroundColor3 = C.card,
 	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
-}, huntPage)
-round(rangeRow, 16)
-border(rangeRow)
+}, columnsRow)
+round(autoHuntNpcCol, 16)
+border(autoHuntNpcCol, C.accentSoft, 1.1, 0.3)
 
 create("TextLabel", {
-	Position = UDim2.fromOffset(14, 8),
-	Size = UDim2.new(1, -110, 0, 18),
+	Position = UDim2.fromOffset(12, 10),
+	Size = UDim2.new(1, -24, 0, 18),
 	BackgroundTransparency = 1,
-	Text = "Hunt Proximity Range",
+	Text = "Auto Hunt NPC",
 	TextColor3 = C.text,
 	TextSize = 13,
 	Font = Enum.Font.GothamBold,
 	TextXAlignment = Enum.TextXAlignment.Left,
-}, rangeRow)
+}, autoHuntNpcCol)
 
 create("TextLabel", {
-	Position = UDim2.fromOffset(14, 28),
-	Size = UDim2.new(1, -110, 0, 18),
+	Position = UDim2.fromOffset(12, 28),
+	Size = UDim2.new(1, -24, 0, 24),
 	BackgroundTransparency = 1,
-	Text = "Distance in studs to detect a live NPC.",
+	Text = "Fires when near a live NPC without locking movement.",
 	TextColor3 = C.sub,
 	TextSize = 10,
 	Font = Enum.Font.Gotham,
 	TextXAlignment = Enum.TextXAlignment.Left,
-}, rangeRow)
+	TextWrapped = true,
+}, autoHuntNpcCol)
 
-local rangeBox = create("TextBox", {
-	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(72, 28),
-	BackgroundColor3 = C.cardAlt,
-	Text = tostring(HUNT_CONFIG.HUNT_RANGE),
+create("TextLabel", {
+	Position = UDim2.fromOffset(12, 62),
+	Size = UDim2.new(1, -80, 0, 20),
+	BackgroundTransparency = 1,
+	Text = "Enabled",
 	TextColor3 = C.text,
 	TextSize = 11,
 	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, autoHuntNpcCol)
+
+local npcStatusLbl = create("TextLabel", {
+	Position = UDim2.fromOffset(12, 188),
+	Size = UDim2.new(1, -24, 0, 30),
+	BackgroundTransparency = 1,
+	Text = "Status: Idle • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs",
+	TextColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.GothamMedium,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextWrapped = true,
+}, autoHuntNpcCol)
+
+makePillToggle(autoHuntNpcCol, UDim2.new(1, -60, 0, 59), false, function(enabled)
+	autoHuntNpcEnabled = enabled
+	npcStatusLbl.Text = (enabled and "Status: Active • Range: " or "Status: Idle • Range: ")
+		.. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs"
+end)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(12, 94),
+	Size = UDim2.new(1, -24, 0, 16),
+	BackgroundTransparency = 1,
+	Text = "NPC Name Filter (optional)",
+	TextColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, autoHuntNpcCol)
+
+local npcFilterBox = create("TextBox", {
+	Position = UDim2.fromOffset(12, 112),
+	Size = UDim2.new(1, -24, 0, 26),
+	BackgroundColor3 = C.cardAlt,
+	Text = "",
+	PlaceholderText = "Any NPC in Workspace.NPCs",
+	TextColor3 = C.text,
+	PlaceholderColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.Gotham,
 	ClearTextOnFocus = false,
-}, rangeRow)
+}, autoHuntNpcCol)
+round(npcFilterBox, 10)
+border(npcFilterBox)
+
+npcFilterBox.FocusLost:Connect(function()
+	HUNT_CONFIG.TARGET_NPC_NAME = npcFilterBox.Text or ""
+end)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(12, 146),
+	Size = UDim2.new(1, -104, 0, 26),
+	BackgroundTransparency = 1,
+	Text = "Range (studs):",
+	TextColor3 = C.text,
+	TextSize = 11,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, autoHuntNpcCol)
+
+local rangeBox = create("TextBox", {
+	Position = UDim2.new(1, -82, 0, 146),
+	Size = UDim2.fromOffset(70, 26),
+	BackgroundColor3 = C.cardAlt,
+	Text = tostring(HUNT_CONFIG.HUNT_RANGE),
+	TextColor3 = C.text,
+	TextSize = 10,
+	Font = Enum.Font.GothamBold,
+	ClearTextOnFocus = false,
+}, autoHuntNpcCol)
 round(rangeBox, 10)
 border(rangeBox)
 
@@ -499,27 +524,71 @@ rangeBox.FocusLost:Connect(function()
 		HUNT_CONFIG.HUNT_RANGE = math.clamp(parsed, 5, 250)
 	end
 	rangeBox.Text = tostring(HUNT_CONFIG.HUNT_RANGE)
-	huntStatusLbl.Text = (autoHuntEnabled and "  Status: Active • Range: " or "  Status: Idle • Range: ")
+	npcStatusLbl.Text = (autoHuntNpcEnabled and "Status: Active • Range: " or "Status: Idle • Range: ")
 		.. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs"
 end)
 
-local function findNearestNpcRoot(originPos: Vector3, maxRange: number): BasePart?
+-- Column 2: Skill & Cooldown Info
+local skillInfoCol = create("Frame", {
+	Name = "SkillInfoColumn",
+	LayoutOrder = 2,
+	Size = UDim2.new(0.46, -4, 1, 0),
+	BackgroundColor3 = C.card,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+}, columnsRow)
+round(skillInfoCol, 16)
+border(skillInfoCol)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(12, 10),
+	Size = UDim2.new(1, -24, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "Skill & Cooldown",
+	TextColor3 = C.text,
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, skillInfoCol)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(12, 34),
+	Size = UDim2.new(1, -24, 0, 176),
+	BackgroundTransparency = 1,
+	Text = string.format(
+		"Skill: %s\nCooldown: %.2fs\nMovement: Free\nTarget Folder: Workspace.NPCs",
+		HUNT_CONFIG.SKILL_NAME,
+		HUNT_CONFIG.HUNT_COOLDOWN
+	),
+	TextColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.GothamMedium,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true,
+}, skillInfoCol)
+
+local function findNearestNpcRoot(originPos: Vector3, maxRange: number, nameFilter: string): BasePart?
 	local npcFolder = Workspace:FindFirstChild("NPCs")
 	if not npcFolder then
 		return nil
 	end
+	local filterLower = string.lower(nameFilter or "")
 	local closestPart: BasePart? = nil
 	local bestDist = maxRange
 
 	for _, model in ipairs(npcFolder:GetChildren()) do
 		if model:IsA("Model") and model ~= player.Character then
-			local hum = model:FindFirstChildOfClass("Humanoid")
-			local root = model:FindFirstChild("HumanoidRootPart")
-			if hum and root and root:IsA("BasePart") and hum.Health > 0 then
-				local dist = (root.Position - originPos).Magnitude
-				if dist <= bestDist then
-					bestDist = dist
-					closestPart = root
+			local nameOk = (filterLower == "") or string.find(string.lower(model.Name), filterLower, 1, true) ~= nil
+			if nameOk then
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				local root = model:FindFirstChild("HumanoidRootPart")
+				if hum and root and root:IsA("BasePart") and hum.Health > 0 then
+					local dist = (root.Position - originPos).Magnitude
+					if dist <= bestDist then
+						bestDist = dist
+						closestPart = root
+					end
 				end
 			end
 		end
@@ -534,12 +603,12 @@ task.spawn(function()
 		if not remote then
 			remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
 		end
-		if autoHuntEnabled and remote and remote:IsA("RemoteEvent") then
+		if autoHuntNpcEnabled and remote and remote:IsA("RemoteEvent") then
 			if (os.clock() - lastHuntFire) >= HUNT_CONFIG.HUNT_COOLDOWN then
 				local char = player.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				if hrp and hrp:IsA("BasePart") then
-					local targetRoot = findNearestNpcRoot(hrp.Position, HUNT_CONFIG.HUNT_RANGE)
+					local targetRoot = findNearestNpcRoot(hrp.Position, HUNT_CONFIG.HUNT_RANGE, HUNT_CONFIG.TARGET_NPC_NAME)
 					if targetRoot then
 						lastHuntFire = os.clock()
 						remote:FireServer(table.unpack({
