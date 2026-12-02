@@ -1,5 +1,5 @@
 --// =====================================================================
---// AKI Hub - Separated Stat Estimator (FS/BT/PSY) + Token Estimator
+--// RYU / AKI Hub - Full UI + NPC Farm (1s Sphere Punch & Respawn Bring)
 --// =====================================================================
 
 local Players = game:GetService("Players")
@@ -10,6 +10,40 @@ local TweenService = game:GetService("TweenService")
 local VirtualUser = game:GetService("VirtualUser")
 
 local player = Players.LocalPlayer
+if not player then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	player = Players.LocalPlayer
+end
+
+local function getGuiParent()
+	if type(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then
+			return hui
+		end
+	end
+	local coreOk, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if coreOk and coreGui then
+		local testOk = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = coreGui
+			f:Destroy()
+		end)
+		if testOk then
+			return coreGui
+		end
+	end
+	return player:WaitForChild("PlayerGui")
+end
+
+local guiParent = getGuiParent()
+local existingGui = guiParent:FindFirstChild("RYUHubUI")
+if existingGui then
+	existingGui:Destroy()
+end
+
 local sessionStart = os.clock()
 
 local CONFIG = {
@@ -19,27 +53,22 @@ local CONFIG = {
 	RETURN_ON_RESPAWN     = true,
 	AUTO_EXECUTE_ENABLED  = false,
 
-	-- Decal ID: 140365223312854
 	BACKGROUND_IMAGE      = "rbxassetid://140365223312854",
 	MINIMIZED_LOGO_IMAGE  = "rbxassetid://140365223312854",
 	MINIMIZED_BUBBLE_SIZE = 50,
 
-	-- Tool names for training tabs
 	FS_TOOL_NAME          = "Fist Training",
 	PSY_TOOL_NAME         = "Meditate",
 
-	-- Stat estimator defaults (FS, BT, PSY, MS, JF, or AUTO)
-	STAT_GOAL_MODE        = "AUTO", -- "AUTO", "FS", "BT", "PSY", "MS", "JF"
+	STAT_GOAL_MODE        = "AUTO",
 	STAT_GOAL_TARGET_TEXT = "1QA",
 	STAT_MANUAL_GAIN_TEXT = "",
 
-	-- Token estimator defaults (tokens/min * duration in mins/hours/days)
 	TOKEN_PER_MIN_TEXT    = "500",
 	TOKEN_DURATION_TEXT   = "60",
-	TOKEN_DURATION_UNIT   = "MIN", -- "MIN", "HOUR", "DAY"
+	TOKEN_DURATION_UNIT   = "MIN",
 	TOKEN_GOAL_TARGET_TEXT = "",
 
-	-- All farming & special locations (shown in Location tab)
 	ALL_LOCATIONS         = {
 		{ Name = "Stone",           Group = "Special", CFrame = CFrame.new(408, 272, 984) },
 		{ Name = "Blue Crystal",    Group = "Special", CFrame = CFrame.new(-2276, 1943, 1058) },
@@ -64,7 +93,6 @@ local CONFIG = {
 		{ Name = "1QA PSY",         Group = "PSY",     CFrame = CFrame.new(-2547, 5410, -484) },
 	},
 
-	-- Auto Farm Stats options (searchable dropdown)
 	STAT_OPTIONS          = {
 		{ Name = "Body Toughness • 100 BT",  Category = "BT",  SpotName = "100 BT",  Position = Vector3.new(365, 250, -447) },
 		{ Name = "Body Toughness • 10K BT",  Category = "BT",  SpotName = "10K BT",  Position = Vector3.new(357, 264, -490) },
@@ -85,7 +113,6 @@ local CONFIG = {
 		{ Name = "Psychic • 1QA PSY",         Category = "PSY", SpotName = "1QA PSY", Position = Vector3.new(-2547, 5410, -484) },
 	},
 
-	-- NPC Farming spots (Primal at 723, 2667, -3059)
 	NPC_FARM_SPOTS        = {
 		{ Name = "Bully",     Position = Vector3.new(473, 250, 710) },
 		{ Name = "Gangster",  Position = Vector3.new(-293, 270, -220) },
@@ -95,10 +122,9 @@ local CONFIG = {
 		{ Name = "Primal",    Position = Vector3.new(723, 2667, -3059) },
 	},
 	SPOT_OFFSET           = Vector3.new(0, 0, 0),
-	MAX_NPC_RANGE         = 800,
+	MAX_NPC_RANGE         = 1200,
 	NPC_SCAN_INTERVAL     = 0.25,
 
-	-- Bring NPC settings (only selected mobs + cooldown after respawn)
 	BRING_NPC_ENABLED      = false,
 	BRING_ONLY_SELECTED    = true,
 	BRING_DISTANCE         = 8,
@@ -106,15 +132,13 @@ local CONFIG = {
 	BRING_PULL_INTERVAL    = 0.25,
 	BRING_RESPAWN_COOLDOWN = 1.5,
 
-	-- Sphere Punch skill settings (1s cooldown + near-NPC range check)
 	SPHERE_PUNCH_ENABLED   = true,
-	SPHERE_PUNCH_RANGE     = 65,
+	SPHERE_PUNCH_RANGE     = 80,
 	USE_FIXED_SPHERE_POS   = false,
 	FIXED_SPHERE_POS       = Vector3.new(-10327.18359375, 1555.063720703125, 7067.6455078125),
 	SPHERE_PUNCH_COOLDOWN  = 1.0,
 	SKILL_DELAY            = 1.0,
 
-	-- Extra settings
 	ANTI_AFK_ENABLED       = false,
 	SHOW_FPS_ENABLED       = false,
 	HIDE_NAME_ENABLED      = false,
@@ -168,7 +192,7 @@ local detectedActiveStatKey = "FS"
 
 local tokenPerMinText = CONFIG.TOKEN_PER_MIN_TEXT
 local tokenDurationText = CONFIG.TOKEN_DURATION_TEXT
-local tokenDurationUnit = CONFIG.TOKEN_DURATION_UNIT -- "MIN", "HOUR", "DAY"
+local tokenDurationUnit = CONFIG.TOKEN_DURATION_UNIT
 local tokenGoalTargetText = CONFIG.TOKEN_GOAL_TARGET_TEXT
 
 local lastGrindToolName = nil
@@ -185,7 +209,6 @@ local autoExecQueued = false
 local cachedTargetModel = nil
 local cachedTargetPart = nil
 local lastNpcScanTime = 0
-
 local mobRespawnTracker = setmetatable({}, { __mode = "k" })
 
 local copiedTargetUserId = nil
@@ -326,7 +349,7 @@ local function formatDuration(seconds)
 	end
 end
 
---// Stat Reader (Scans leaderstats, stats folders, attributes, and GUI labels)
+--// Stat Reader
 local STAT_ALIASES = {
 	FS     = { "fiststrength", "fs", "fist", "strength" },
 	BT     = { "bodytoughness", "bt", "toughness", "body" },
@@ -432,7 +455,6 @@ local function readPlayerStatValue(statKey)
 	return 0
 end
 
---// Gain & Tick Interval Tracker per Stat
 local gainTrackers = {}
 for k, _ in pairs(STAT_ALIASES) do
 	gainTrackers[k] = {
@@ -1390,12 +1412,12 @@ player.Idled:Connect(function()
 end)
 
 --// UI Setup
-local playerGui = player:WaitForChild("PlayerGui")
 local gui = create("ScreenGui", {
 	Name = "RYUHubUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-}, playerGui)
+	DisplayOrder = 999,
+}, guiParent)
 
 local fpsLbl = create("TextLabel", {
 	Name = "FPSOverlay",
@@ -1533,6 +1555,7 @@ local win = create("Frame", {
 	BorderSizePixel = 0,
 	Active = true,
 	ClipsDescendants = true,
+	ZIndex = 10,
 }, gui)
 round(win, 22)
 border(win, C.accentSoft, 1.3, 0.25)
@@ -1564,7 +1587,7 @@ local topBar = create("Frame", {
 	BackgroundColor3 = C.header,
 	BackgroundTransparency = CONFIG.BACKGROUND_IMAGE ~= "" and 0.22 or 0,
 	BorderSizePixel = 0,
-	ZIndex = 10,
+	ZIndex = 12,
 }, win)
 round(topBar, 22)
 border(topBar, C.stroke, 1, 0.55)
@@ -1580,7 +1603,7 @@ create("TextLabel", {
 	Font = Enum.Font.GothamBold,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
-	ZIndex = 11,
+	ZIndex = 13,
 }, topBar)
 
 local minBtn = create("TextButton", {
@@ -1593,7 +1616,7 @@ local minBtn = create("TextButton", {
 	TextColor3 = C.text,
 	TextSize = 12,
 	Font = Enum.Font.GothamBold,
-	ZIndex = 11,
+	ZIndex = 13,
 }, topBar)
 sphere(minBtn)
 border(minBtn)
@@ -1608,7 +1631,7 @@ local sizeToggleBtn = create("TextButton", {
 	TextColor3 = C.text,
 	TextSize = 10,
 	Font = Enum.Font.GothamBold,
-	ZIndex = 11,
+	ZIndex = 13,
 }, topBar)
 sphere(sizeToggleBtn)
 border(sizeToggleBtn)
@@ -1623,7 +1646,7 @@ local closeBtn = create("TextButton", {
 	TextColor3 = C.text,
 	TextSize = 11,
 	Font = Enum.Font.GothamBold,
-	ZIndex = 11,
+	ZIndex = 13,
 }, topBar)
 sphere(closeBtn)
 border(closeBtn)
@@ -1632,7 +1655,6 @@ applyButtonHover(minBtn)
 applyButtonHover(sizeToggleBtn)
 applyButtonHover(closeBtn)
 
--- Bottom-right Resize Handle
 local resizeHandle = create("TextButton", {
 	Name = "ResizeHandle",
 	AnchorPoint = Vector2.new(1, 1),
@@ -1808,7 +1830,7 @@ local sidebar = create("ScrollingFrame", {
 	ScrollBarImageColor3 = C.accent,
 	CanvasSize = UDim2.fromOffset(0, 0),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ZIndex = 5,
+	ZIndex = 11,
 }, win)
 round(sidebar, 18)
 border(sidebar, C.stroke, 1, 0.55)
@@ -1831,7 +1853,7 @@ local rightPane = create("Frame", {
 	Position = UDim2.fromOffset(168, 50),
 	Size = UDim2.new(1, -178, 1, -58),
 	BackgroundTransparency = 1,
-	ZIndex = 5,
+	ZIndex = 11,
 }, win)
 
 local pageTitleLbl = create("TextLabel", {
@@ -1907,7 +1929,7 @@ for idx, item in ipairs(NAV_ITEMS) do
 		TextSize = 11,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 6,
+		ZIndex = 12,
 	}, sidebar)
 	sphere(navBtn)
 
@@ -1917,7 +1939,7 @@ for idx, item in ipairs(NAV_ITEMS) do
 		BackgroundColor3 = C.accent,
 		BorderSizePixel = 0,
 		Visible = (idx == 1),
-		ZIndex = 7,
+		ZIndex = 13,
 	}, navBtn)
 	sphere(bar)
 
@@ -2334,7 +2356,7 @@ npcFarmToggleBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
---// 5. AUTO FARM STATS PAGE (Separated FS/BT/PSY Stat Estimator + Token Estimator)
+--// 5. AUTO FARM STATS PAGE
 local statsPage = pages["Auto Farm Stats"]
 
 local statControlRow = create("Frame", {
@@ -2401,7 +2423,6 @@ makeSearchDropdownRow(
 	end
 )
 
---// A. STAT GAIN & TIME ESTIMATOR (FS, BT, PSY, MS, JF)
 local STAT_EST_MODES = {
 	{ Name = "Auto-Detect Active Stat", Key = "AUTO" },
 	{ Name = "FS (Fist Strength)",      Key = "FS"   },
@@ -2600,7 +2621,6 @@ statManualBox.FocusLost:Connect(function(enter)
 	if enter then pushLog("Stat Manual Gain/Tick -> " .. tostring(statManualGainText)) end
 end)
 
---// B. SEPARATE TOKEN ESTIMATOR (Tokens/min * Minutes / Hours / Days + optional Goal)
 local tokenEstCard = create("Frame", {
 	LayoutOrder = 5,
 	Size = UDim2.new(1, 0, 0, 158),
@@ -3271,7 +3291,9 @@ local function isSelectedMobName(modelName, selectedName)
 	if not modelName or not selectedName or selectedName == "" then
 		return false
 	end
-	return string.lower(modelName) == string.lower(selectedName)
+	local a = string.lower(modelName)
+	local b = string.lower(selectedName)
+	return a == b or string.find(a, b, 1, true) ~= nil or string.find(b, a, 1, true) ~= nil
 end
 
 local function getNPCRootPart(model)
@@ -3452,7 +3474,7 @@ local function resolveSkillRemote()
 	for _, desc in ipairs(ReplicatedStorage:GetDescendants()) do
 		if desc:IsA("RemoteEvent") then
 			local n = string.lower(desc.Name)
-			if n == "remoteevent" or string.find(n, "skill", 1, true) or string.find(n, "remote", 1, true) then
+			if n == "remoteevent" or string.find(n, "skill", 1, true) or string.find(n, "remote", 1, true) or string.find(n, "event", 1, true) then
 				cachedSkillRemote = desc
 				return desc
 			end
@@ -3464,13 +3486,20 @@ end
 
 local function fireSpherePunch(targetPos)
 	local remote = resolveSkillRemote()
-	if not remote then return false end
+	if not remote then
+		return false, "No RemoteEvent"
+	end
 
 	local aimVec = CONFIG.USE_FIXED_SPHERE_POS and CONFIG.FIXED_SPHERE_POS or targetPos
 	local ok = pcall(function()
 		remote:FireServer({ "Skill_SpherePunch", aimVec })
 	end)
-	return ok
+	if not ok then
+		ok = pcall(function()
+			remote:FireServer("Skill_SpherePunch", aimVec)
+		end)
+	end
+	return ok, remote.Name
 end
 
 local STAT_DETECT_ORDER = { "FS", "BT", "PSY", "MS", "JF", "TOKENS" }
@@ -3541,7 +3570,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local bringSuffix = bringNpcActive and (" • Brought (" .. tostring(pulled) .. ")") or ""
 		npcTargetStatus.Text = "Target: " .. targetModel.Name .. " (" .. rangeTag .. ")" .. bringSuffix
 	else
-		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Waiting for respawn...)"
+		npcTargetStatus.Text = "Target: " .. spot.Name .. " (Scanning / Waiting...)"
 	end
 end)
 
@@ -3561,7 +3590,12 @@ task.spawn(function()
 					local dist = (targetPart.Position - hrp.Position).Magnitude
 					if dist <= CONFIG.SPHERE_PUNCH_RANGE then
 						lastFire = os.clock()
-						fireSpherePunch(targetPart.Position)
+						local fired, remoteName = fireSpherePunch(targetPart.Position)
+						if fired then
+							npcTargetStatus.Text = string.format("Sphere Punch -> %s (%.0f studs)", targetModel.Name, dist)
+						else
+							pushLog("Sphere Punch failed (" .. tostring(remoteName) .. ")")
+						end
 					end
 				end
 			end
@@ -3569,3 +3603,5 @@ task.spawn(function()
 		task.wait(0.05)
 	end
 end)
+
+print("[RYU] Full hub loaded into", gui.Parent:GetFullName())
