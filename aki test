@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -17,6 +19,12 @@ local UI_CONFIG = {
 	SMALL_H = 300,
 	DEFAULT_W = 600,
 	DEFAULT_H = 385,
+}
+
+local HUNT_CONFIG = {
+	HUNT_RANGE = 30,
+	HUNT_COOLDOWN = 0.8,
+	SKILL_NAME = "Skill_SpherePunch",
 }
 
 local C = {
@@ -43,6 +51,9 @@ local C = {
 local TWEEN_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local TWEEN_MED = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local TWEEN_WINDOW = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+local autoHuntEnabled = false
+local lastHuntFire = 0
 
 local function create(class, props, parent)
 	local inst = Instance.new(class)
@@ -358,7 +369,7 @@ local pageBody = create("Frame", {
 	BackgroundTransparency = 1,
 }, rightPane)
 
-local TABS = { "General", "Controls", "Settings" }
+local TABS = { "General", "Auto Hunt", "Settings" }
 local pages, navRows, navBars = {}, {}, {}
 
 local function switchTab(name)
@@ -406,9 +417,143 @@ for i, tabName in ipairs(TABS) do
 	end)
 end
 
--- Example Studio control wired to your own game logic
-makeToggleRow(pages["Controls"], 1, "Example Feature", "Connect your own game toggle here.", false, function(enabled)
-	print("Example Feature toggled:", enabled)
+-- Auto Hunt tab controls
+local huntPage = pages["Auto Hunt"]
+
+local huntStatusLbl = create("TextLabel", {
+	LayoutOrder = 2,
+	Size = UDim2.new(1, 0, 0, 28),
+	BackgroundColor3 = C.cardAlt,
+	Text = "  Status: Idle • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs",
+	TextColor3 = C.sub,
+	TextSize = 11,
+	Font = Enum.Font.GothamMedium,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, huntPage)
+round(huntStatusLbl, 12)
+border(huntStatusLbl)
+
+makeToggleRow(
+	huntPage,
+	1,
+	"Auto Hunt NPCs",
+	"Fires Sphere Punch when a live NPC in Workspace.NPCs is within range without freezing movement.",
+	false,
+	function(enabled)
+		autoHuntEnabled = enabled
+		huntStatusLbl.Text = enabled
+			and ("  Status: Active • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs")
+			or ("  Status: Idle • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs")
+	end
+)
+
+local rangeRow = create("Frame", {
+	LayoutOrder = 3,
+	Size = UDim2.new(1, 0, 0, 56),
+	BackgroundColor3 = C.card,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+}, huntPage)
+round(rangeRow, 16)
+border(rangeRow)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(14, 8),
+	Size = UDim2.new(1, -110, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "Hunt Proximity Range",
+	TextColor3 = C.text,
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, rangeRow)
+
+create("TextLabel", {
+	Position = UDim2.fromOffset(14, 28),
+	Size = UDim2.new(1, -110, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "Distance in studs to detect a live NPC.",
+	TextColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, rangeRow)
+
+local rangeBox = create("TextBox", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -12, 0.5, 0),
+	Size = UDim2.fromOffset(72, 28),
+	BackgroundColor3 = C.cardAlt,
+	Text = tostring(HUNT_CONFIG.HUNT_RANGE),
+	TextColor3 = C.text,
+	TextSize = 11,
+	Font = Enum.Font.GothamBold,
+	ClearTextOnFocus = false,
+}, rangeRow)
+round(rangeBox, 10)
+border(rangeBox)
+
+rangeBox.FocusLost:Connect(function()
+	local parsed = tonumber(rangeBox.Text)
+	if parsed and parsed > 0 then
+		HUNT_CONFIG.HUNT_RANGE = math.clamp(parsed, 5, 250)
+	end
+	rangeBox.Text = tostring(HUNT_CONFIG.HUNT_RANGE)
+	huntStatusLbl.Text = (autoHuntEnabled and "  Status: Active • Range: " or "  Status: Idle • Range: ")
+		.. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs"
+end)
+
+local function findNearestNpcRoot(originPos: Vector3, maxRange: number): BasePart?
+	local npcFolder = Workspace:FindFirstChild("NPCs")
+	if not npcFolder then
+		return nil
+	end
+	local closestPart: BasePart? = nil
+	local bestDist = maxRange
+
+	for _, model in ipairs(npcFolder:GetChildren()) do
+		if model:IsA("Model") and model ~= player.Character then
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if hum and root and root:IsA("BasePart") and hum.Health > 0 then
+				local dist = (root.Position - originPos).Magnitude
+				if dist <= bestDist then
+					bestDist = dist
+					closestPart = root
+				end
+			end
+		end
+	end
+
+	return closestPart
+end
+
+task.spawn(function()
+	local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+	while gui.Parent do
+		if not remote then
+			remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+		end
+		if autoHuntEnabled and remote and remote:IsA("RemoteEvent") then
+			if (os.clock() - lastHuntFire) >= HUNT_CONFIG.HUNT_COOLDOWN then
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if hrp and hrp:IsA("BasePart") then
+					local targetRoot = findNearestNpcRoot(hrp.Position, HUNT_CONFIG.HUNT_RANGE)
+					if targetRoot then
+						lastHuntFire = os.clock()
+						remote:FireServer(table.unpack({
+							{
+								HUNT_CONFIG.SKILL_NAME,
+								targetRoot.Position,
+							},
+						}))
+					end
+				end
+			end
+		end
+		task.wait(0.1)
+	end
 end)
 
 -- Window drag + minimize/expand/close
