@@ -27,9 +27,6 @@ local CONFIG = {
 	-- Tool names for training tabs
 	FS_TOOL_NAME          = "Fist Training",
 	PSY_TOOL_NAME         = "Meditate",
-	FIST_WEIGHT_TOOL_NAME = "Fist Weight",
-	BT_CHAIN_TOOL_NAME    = "BT Chain",
-	WEIGHT_ACTION_DELAY   = 0.35,
 
 	-- Stat estimator defaults (FS, BT, PSY, MS, JF, or AUTO)
 	STAT_GOAL_MODE        = "AUTO", -- "AUTO", "FS", "BT", "PSY", "MS", "JF"
@@ -59,7 +56,7 @@ local CONFIG = {
 		{ Name = "10T BT",          Group = "BT",      CFrame = CFrame.new(-283, 281, 1004) },
 		{ Name = "Crystal (FS)",    Group = "FS",      CFrame = CFrame.new(-2276, 1943, 1058) },
 		{ Name = "1B FS",           Group = "FS",      CFrame = CFrame.new(1190, 4783, -2299) },
-		{ Name = "100B FS",         Group = "FS",      CFrame = CFrame.new(1376, 9273, 1652) },
+		{ Name = "100B FS",         Group = "FS",      CFrame = CFrame.new(1379, 9262, 1629) },
 		{ Name = "10T FS",          Group = "FS",      CFrame = CFrame.new(-385, 15648, 25) },
 		{ Name = "1M PSY",          Group = "PSY",     CFrame = CFrame.new(-2528, 5486, -537) },
 		{ Name = "1B PSY",          Group = "PSY",     CFrame = CFrame.new(-2564, 5501, -438) },
@@ -75,7 +72,7 @@ local CONFIG = {
 		{ Name = "Body Toughness • 1M BT",   Category = "BT",  SpotName = "1M BT",   Position = Vector3.new(-2305, 976, 1074) },
 		{ Name = "Body Toughness • 10M BT",  Category = "BT",  SpotName = "10M BT",  Position = Vector3.new(-2018, 714, -1868) },
 		{ Name = "Body Toughness • 1B BT",   Category = "BT",  SpotName = "1B BT",   Position = Vector3.new(-253, 287, 983) },
-		{ Name = "Body Toughness • 100B BT", Category = "BT",  SpotName = "100B BT", Position = Vector3.new(-279, 281, 989) },
+		{ Name = "Body Toughness • 100B BT", Category = "BT",  SpotName = "100B BT", Position = Vector3.new(-283, 281, 1004) },
 		{ Name = "Body Toughness • 10T BT",  Category = "BT",  SpotName = "10T BT",  Position = Vector3.new(-283, 281, 1004) },
 		{ Name = "Fist Strength • Stone",     Category = "FS",  SpotName = "Stone",   Position = Vector3.new(408, 272, 984) },
 		{ Name = "Fist Strength • Crystal",   Category = "FS",  SpotName = "Crystal", Position = Vector3.new(-2276, 1943, 1058) },
@@ -156,8 +153,6 @@ local npcFarmEnabled = false
 local bringNpcActive = CONFIG.BRING_NPC_ENABLED
 local bringOnlySelected = CONFIG.BRING_ONLY_SELECTED
 local spherePunchActive = CONFIG.SPHERE_PUNCH_ENABLED
-local autoFistWeightEnabled = false
-local autoBtChainEnabled = false
 local selectedNpcIndex = 1
 local selectedStatIndex = 1
 local statFarmEnabled = false
@@ -601,24 +596,6 @@ local function equipToolByName(toolName)
 	return tool
 end
 
-local function activateEquippedOrTool(tool)
-	local char = player.Character
-	local targetTool = tool or findToolInstance(getCurrentlyEquippedToolName())
-	if not (char and targetTool and targetTool.Parent == char) then return end
-
-	pcall(function()
-		if type(targetTool.Activate) == "function" then
-			targetTool:Activate()
-		end
-	end)
-	pcall(function()
-		VirtualUser:CaptureController()
-		VirtualUser:Button1Down(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
-		task.wait(0.05)
-		VirtualUser:Button1Up(Vector2.new(0, 0), workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new())
-	end)
-end
-
 local function recordGrindState(pos, label, toolName)
 	if pos then
 		lastGrindPosition = pos
@@ -665,7 +642,7 @@ end
 local function makeBadge(parent, symbol, accentColor)
 	local badge = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 0),
+		Position = UDim2.fromOffset(12, 0.5),
 		Size = UDim2.fromOffset(32, 32),
 		BackgroundColor3 = C.cardAlt,
 		BorderSizePixel = 0,
@@ -736,7 +713,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 
 	local knob = create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+		Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0),
 		Size = UDim2.fromOffset(20, 20),
 		BackgroundColor3 = C.knob,
 		BorderSizePixel = 0,
@@ -746,7 +723,7 @@ local function makeToggleRow(parent, order, symbol, titleText, descText, initial
 	local function setState(newVal, silent)
 		state = newVal == true
 		tween(pill, TWEEN_FAST, { BackgroundColor3 = state and C.pillOn or C.pillOff })
-		tween(knob, TWEEN_FAST, { Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) })
+		tween(knob, TWEEN_FAST, { Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.fromOffset(3, 0) })
 		if not silent and onChanged then
 			onChanged(state)
 		end
@@ -1320,12 +1297,6 @@ local function hookCharacterDeath(char)
 					lastGrindToolName = CONFIG.PSY_TOOL_NAME
 				end
 			end
-		elseif autoFistWeightEnabled then
-			lastGrindToolName = lastGrindToolName or CONFIG.FIST_WEIGHT_TOOL_NAME
-			label = "Auto Fist Weight"
-		elseif autoBtChainEnabled then
-			lastGrindToolName = lastGrindToolName or CONFIG.BT_CHAIN_TOOL_NAME
-			label = "Auto BT Chain"
 		end
 
 		if CONFIG.RETURN_ON_RESPAWN and deathPos then
@@ -2105,47 +2076,9 @@ local _, setMainAutoExec = makeToggleRow(
 )
 table.insert(autoExecSetters, setMainAutoExec)
 
-makeToggleRow(
-	mainPage,
-	4,
-	"🏋",
-	"Auto Fist Weight",
-	"Equips and uses " .. CONFIG.FIST_WEIGHT_TOOL_NAME .. " automatically.",
-	autoFistWeightEnabled,
-	function(val)
-		autoFistWeightEnabled = val
-		if val then
-			local tool = equipToolByName({ CONFIG.FIST_WEIGHT_TOOL_NAME, "Fist Weight", "Weight" })
-			recordGrindState(nil, "Auto Fist Weight", tool and tool.Name or CONFIG.FIST_WEIGHT_TOOL_NAME)
-			pushLog("Auto Fist Weight: ON" .. (tool and (" [" .. tool.Name .. "]") or ""))
-		else
-			pushLog("Auto Fist Weight: OFF")
-		end
-	end
-)
-
-makeToggleRow(
-	mainPage,
-	5,
-	"⛓",
-	"Auto BT Chain",
-	"Equips and uses " .. CONFIG.BT_CHAIN_TOOL_NAME .. " automatically.",
-	autoBtChainEnabled,
-	function(val)
-		autoBtChainEnabled = val
-		if val then
-			local tool = equipToolByName({ CONFIG.BT_CHAIN_TOOL_NAME, "BT Chain", "Chain" })
-			recordGrindState(nil, "Auto BT Chain", tool and tool.Name or CONFIG.BT_CHAIN_TOOL_NAME)
-			pushLog("Auto BT Chain: ON" .. (tool and (" [" .. tool.Name .. "]") or ""))
-		else
-			pushLog("Auto BT Chain: OFF")
-		end
-	end
-)
-
 makeActionRow(
 	mainPage,
-	6,
+	4,
 	"✦",
 	"Equip Fist Training",
 	"Equips " .. CONFIG.FS_TOOL_NAME .. " from your backpack.",
@@ -2162,7 +2095,7 @@ makeActionRow(
 
 makeActionRow(
 	mainPage,
-	7,
+	5,
 	"◈",
 	"Equip Meditate",
 	"Equips " .. CONFIG.PSY_TOOL_NAME .. " for Psychic training.",
@@ -2179,7 +2112,7 @@ makeActionRow(
 
 makeActionRow(
 	mainPage,
-	8,
+	6,
 	"⌖",
 	"Re-TP Active Spot",
 	"Teleports once to your currently selected Stat or NPC spot.",
@@ -2935,7 +2868,6 @@ local WIKI_ITEMS = {
 	{ Title = "Fist Strength (" .. CONFIG.FS_TOOL_NAME .. ")", Meta = "Stone (408, 272, 984) • Crystal (-2276, 1943, 1058) • 1B FS • 100B FS • 10T FS" },
 	{ Title = "Body Toughness Spots",                          Meta = "100 BT • 10K BT • 100K BT • 1M BT • 10M BT • 1B BT • 100B BT • 10T BT" },
 	{ Title = "Psychic (" .. CONFIG.PSY_TOOL_NAME .. ")",     Meta = "1M PSY (-2528, 5486, -537) • 1B PSY • 1T PSY • 1QA PSY" },
-	{ Title = "Auto Fist Weight & Auto BT Chain",              Meta = "Auto-equips and activates " .. CONFIG.FIST_WEIGHT_TOOL_NAME .. " or " .. CONFIG.BT_CHAIN_TOOL_NAME .. " from Main tab" },
 	{ Title = "Separated Stat & Token Estimators",            Meta = "Stat estimator tracks per-tick/interval gains; Token estimator multiplies tokens/min by min/hr/day" },
 	{ Title = "Special Locations",                            Meta = "Stone • Blue Crystal • Blue Star 1B • Green Star 100B • Red Star 10T" },
 	{ Title = "NPC Targets & Spots",                          Meta = "Bully • Gangster • Crusher • Scarface • The Bolt • Primal" },
@@ -3532,34 +3464,6 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 task.spawn(function()
-	local lastWeightTick = 0
-	while gui.Parent do
-		if (os.clock() - lastWeightTick) >= CONFIG.WEIGHT_ACTION_DELAY then
-			local char = player.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 then
-				if autoFistWeightEnabled then
-					lastWeightTick = os.clock()
-					local fwTool = equipToolByName({ CONFIG.FIST_WEIGHT_TOOL_NAME, "Fist Weight", "Weight" })
-					if fwTool then
-						recordGrindState(nil, "Auto Fist Weight", fwTool.Name)
-						activateEquippedOrTool(fwTool)
-					end
-				elseif autoBtChainEnabled then
-					lastWeightTick = os.clock()
-					local btTool = equipToolByName({ CONFIG.BT_CHAIN_TOOL_NAME, "BT Chain", "Chain" })
-					if btTool then
-						recordGrindState(nil, "Auto BT Chain", btTool.Name)
-						activateEquippedOrTool(btTool)
-					end
-				end
-			end
-		end
-		task.wait(0.05)
-	end
-end)
-
-task.spawn(function()
 	local lastFire = 0
 	while gui.Parent do
 		if npcFarmEnabled and spherePunchActive and (os.clock() - lastFire) >= CONFIG.SKILL_DELAY then
@@ -3579,4 +3483,3 @@ task.spawn(function()
 		task.wait(0.05)
 	end
 end)
-```[cite: 1, 2]
