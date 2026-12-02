@@ -10,8 +10,8 @@ local playerGui = player:WaitForChild("PlayerGui")
 local UI_CONFIG = {
 	TITLE = "RYU",
 	SUBTITLE = "CRIMSON • HUB",
-	BACKGROUND_IMAGE = "rbxassetid://140365223312854",
-	MINIMIZED_LOGO_IMAGE = "rbxassetid://140365223312854",
+	BACKGROUND_IMAGE = "",
+	MINIMIZED_LOGO_IMAGE = "",
 	MINIMIZED_BUBBLE_SIZE = 50,
 	MIN_W = 420,
 	MIN_H = 265,
@@ -386,6 +386,7 @@ end
 
 for i, tabName in ipairs(TABS) do
 	local btn = create("TextButton", {
+		Name = "Nav_" .. string.gsub(tabName, "%s+", ""),
 		LayoutOrder = i,
 		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = (i == 1) and C.navActive or C.navIdle,
@@ -441,9 +442,8 @@ makeToggleRow(
 	false,
 	function(enabled)
 		autoHuntEnabled = enabled
-		huntStatusLbl.Text = enabled
-			and ("  Status: Active • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs")
-			or ("  Status: Idle • Range: " .. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs")
+		huntStatusLbl.Text = (enabled and "  Status: Active • Range: " or "  Status: Idle • Range: ")
+			.. tostring(HUNT_CONFIG.HUNT_RANGE) .. " studs"
 	end
 )
 
