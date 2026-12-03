@@ -14,6 +14,21 @@ local TeleportService = game:GetService("TeleportService")
 
 local player = Players.LocalPlayer
 
+-- Cloudflare allowlist check (best-effort client-side gate).
+-- NOTE: A modified client can bypass this or spoof a UserId. For strong
+-- enforcement, validate access from trusted Roblox server-side code.
+local AUTH_URL = "https://demonic-sect-auth.ndrdacl.workers.dev/check?userId="
+local authOk, authData = pcall(function()
+    local response = game:HttpGet(AUTH_URL .. tostring(player.UserId))
+    return HttpService:JSONDecode(response)
+end)
+
+if not authOk or type(authData) ~= "table" or authData.allowed ~= true then
+    warn("Demonic Sect Hub: access denied or authorization service unavailable.")
+    return
+end
+
+
 -- Single-instance guard (needed because Auto Execute re-runs this script)
 local genv = (type(getgenv) == "function" and getgenv()) or _G
 if genv.RYU_HUB_GUI and genv.RYU_HUB_GUI.Parent then
@@ -6422,3 +6437,4 @@ if pendingResume then
 		returnToSpot(info)
 	end)
 end
+
