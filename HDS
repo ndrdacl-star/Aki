@@ -34,9 +34,19 @@ local CONFIG = {
 	MAIN_TRAIN            = "FS",  -- FS, BT, PSY, MS or JF
 	AUTO_TRAIN            = false,
 	STEADY_CAMERA         = true,
+	-- Auto Farm Stats travel: fly to the area on a random route instead of teleporting.
+	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
+	FLY_TO_STAT           = true,
+	FLY_TOGGLE_KEY        = Enum.KeyCode.Space, -- double-tapped to start / stop flying
+	FLY_SPAWN_WAIT        = { 1.5, 3.5 },   -- random pause (seconds) before taking off
+	FLY_CRUISE_HEIGHT     = { 60, 220 },    -- random studs above the higher of start / destination
+	FLY_WAYPOINTS         = { 2, 4 },       -- random number of bends in the route
+	FLY_SIDE_SPREAD       = 0.22,           -- how far a bend may swing sideways (fraction of the distance)
+	FLY_MAX_SIDE          = 350,            -- ...but never more than this many studs
+	FLY_AVOID_RADIUS      = 5,              -- clearance kept from walls / rocks (studs)
+	FLY_LOOK_AHEAD        = { 35, 260 },    -- obstacle scan distance (grows with flight speed)
 	AUTO_FARM_MS          = false, -- Movement Speed (fires Add_MS_Request)
 	AUTO_FARM_JF          = false, -- Jump Force (fires Add_JF_Request)
-	STAT_FLIGHT_DELAY     = 10, -- delay before any scripted spot flight (5..40 seconds)
 	-- Auto Sath Quest picks the best stat spot you qualify for. Spots whose name has no number need a value here:
 	QUEST_SPOT_TIERS      = { Stone = 100, Crystal = 100e3 },
 	-- Where Movement Speed / Jump Force are trained (Auto Train teleports here once)
@@ -1471,15 +1481,10 @@ local function getSelectedStatOption()
 	return CONFIG.STAT_OPTIONS[selectedStatIndex] or CONFIG.STAT_OPTIONS[1]
 end
 
-local startStatFlight -- shared randomized flight movement for spot travel
 local function teleportOnceToPosition(pos)
-	if pos then
-		if startStatFlight then
-			startStatFlight(pos, "selected spot", nil)
-		else
-			local char = player.Character
-			if char then char:PivotTo(CFrame.new(pos)) end
-		end
+	local char = player.Character
+	if char and pos then
+		char:PivotTo(CFrame.new(pos))
 		lastGrindPosition = pos
 	end
 end
@@ -1519,16 +1524,449 @@ local function equipTrainingToolForCategory(category)
 	end
 end
 
+--// Fly to a stat area with the game's own flight controls (random route every trip)
+do
+	local serial = 0
+	local activeChar, activeOpt = nil, nil -- trip in progress
+	local held = {}
+	local rng = Random.new()
+
+	local function sendKey(key, down)
+		local ok = pcall(function()
+			game:GetService("VirtualInputManager"):SendKeyEvent(down, key, false, game)
+		end)
+		if not ok then
+			local fn = down and keypress or keyrelease
+			if type(fn) == "function" then
+				local code = (key == Enum.KeyCode.Space) and 0x20 or string.byte(key.Name)
+				pcall(fn, code)
+			end
+		end
+	end
+
+	local function setKey(key, down)
+		down = down == true
+		if (held[key] == true) == down then return end
+		held[key] = down or nil
+		sendKey(key, down)
+	end
+
+	-- Touch input (VirtualInputManager). state: 0 = press, 1 = drag, 2 = lift
+	local function sendTouch(state, x, y)
+		return pcall(function()
+			game:GetService("VirtualInputManager"):SendTouchEvent(7, state, x, y)
+		end)
+	end
+
+	local function findTouchControl(...)
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		local gui = pg and pg:FindFirstChild("TouchGui")
+		if not gui or not gui.Enabled then return nil end
+		for _, name in ipairs({ ... }) do
+			local obj = gui:FindFirstChild(name, true)
+			if obj and obj.Visible then return obj, gui end
+		end
+		return nil
+	end
+
+	local function screenPoint(obj, gui, fx, fy)
+		local p = obj.AbsolutePosition + Vector2.new(obj.AbsoluteSize.X * fx, obj.AbsoluteSize.Y * fy)
+		if not gui.IgnoreGuiInset then
+			p += game:GetService("GuiService"):GetGuiInset()
+		end
+		return p
+	end
+
+	-- Different executors support different ways of "double jumping", so each is tried until one works
+	local JUMP_METHODS = {
+		touch = function()
+			local btn, gui = findTouchControl("JumpButton")
+			if not btn then return false end
+			local p = screenPoint(btn, gui, 0.5, 0.5)
+			if not sendTouch(0, p.X, p.Y) then return false end
+			task.wait(0.06)
+			sendTouch(2, p.X, p.Y)
+			return true
+		end,
+		key = function()
+			sendKey(CONFIG.FLY_TOGGLE_KEY, true)
+			task.wait(0.06)
+			sendKey(CONFIG.FLY_TOGGLE_KEY, false)
+			return true
+		end,
+		signal = function()
+			if type(firesignal) ~= "function" then return false end
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum.Jump = true end
+			return (pcall(firesignal, UserInputService.JumpRequest))
+		end,
+	}
+	local jumpMethod = nil -- the one that worked last time
+
+	local function jumpOrder()
+		local order = UserInputService.TouchEnabled and { "touch", "key", "signal" } or { "key", "signal", "touch" }
+		if jumpMethod then table.insert(order, 1, jumpMethod) end
+		return order
+	end
+
+	local function doubleJump(name)
+		if not JUMP_METHODS[name]() then return false end
+		task.wait(0.12)
+		return JUMP_METHODS[name]()
+	end
+
+	local function toggleFlight()
+		doubleJump(jumpMethod or jumpOrder()[1])
+	end
+
+	-- Forward: W + the same "move forward" the thumbstick sends. If that does not move
+	-- the character, the thumbstick itself is dragged upwards.
+	local forward, useStick, stickPoint = false, false, nil
+	local FORWARD_BIND = "RYUFlyForward"
+
+	local function setStick(on)
+		if on and not stickPoint then
+			local frame, gui = findTouchControl("DynamicThumbstickFrame", "ThumbstickFrame")
+			if not frame then return end
+			local dynamic = frame.Name == "DynamicThumbstickFrame"
+			local p = screenPoint(frame, gui, dynamic and 0.35 or 0.5, dynamic and 0.7 or 0.5)
+			if not sendTouch(0, p.X, p.Y) then return end
+			stickPoint = p - Vector2.new(0, 90)
+			sendTouch(1, p.X, p.Y - 45)
+			sendTouch(1, stickPoint.X, stickPoint.Y)
+		elseif not on and stickPoint then
+			sendTouch(2, stickPoint.X, stickPoint.Y)
+			stickPoint = nil
+		end
+	end
+
+	local function setForward(on)
+		on = on == true
+		setKey(Enum.KeyCode.W, on and UserInputService.KeyboardEnabled)
+		if useStick then setStick(on) end
+		if on == forward then return end
+		forward = on
+		if on then
+			-- runs right after the game's own controls, so it is not overwritten
+			RunService:BindToRenderStep(FORWARD_BIND, Enum.RenderPriority.Input.Value + 1, function()
+				if not useStick then player:Move(Vector3.new(0, 0, -1), true) end
+			end)
+		else
+			RunService:UnbindFromRenderStep(FORWARD_BIND)
+			player:Move(Vector3.zero, true)
+		end
+	end
+
+	local function releaseKeys()
+		setForward(false)
+		setStick(false)
+		for key in pairs(held) do
+			sendKey(key, false)
+		end
+		table.clear(held)
+	end
+
+	-- Airborne without gravity pulling us down = the game's flight is on
+	local function isFlying(hum, hrp)
+		if hum.FloorMaterial ~= Enum.Material.Air then return false end
+		local v1, t1 = hrp.AssemblyLinearVelocity.Y, os.clock()
+		task.wait(0.3)
+		local drop = v1 - hrp.AssemblyLinearVelocity.Y
+		return hum.FloorMaterial == Enum.Material.Air and drop < workspace.Gravity * (os.clock() - t1) * 0.4
+	end
+
+	local function startFlight(hum, hrp, alive)
+		for _, name in ipairs(jumpOrder()) do
+			if not alive() then return false end
+			if isFlying(hum, hrp) then return true end
+			if doubleJump(name) then
+				task.wait(0.35)
+				if not alive() then return false end
+				if isFlying(hum, hrp) then
+					jumpMethod = name
+					return true
+				end
+				task.wait(2) -- land / let the skill become ready, then try the next way
+			end
+		end
+		return false
+	end
+
+	local function buildRoute(from, to)
+		local cruise = math.max(from.Y, to.Y) + rng:NextNumber(CONFIG.FLY_CRUISE_HEIGHT[1], CONFIG.FLY_CRUISE_HEIGHT[2])
+		local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+		local dist = flat.Magnitude
+		local side = dist > 1 and Vector3.new(-flat.Z, 0, flat.X).Unit or Vector3.new(1, 0, 0)
+		local spread = math.clamp(dist * CONFIG.FLY_SIDE_SPREAD, 40, CONFIG.FLY_MAX_SIDE)
+
+		local route = { from + flat * 0.05 + Vector3.new(0, rng:NextNumber(30, 80), 0) } -- take off
+		local count = rng:NextInteger(CONFIG.FLY_WAYPOINTS[1], CONFIG.FLY_WAYPOINTS[2])
+		for i = 1, count do
+			local a = (i + rng:NextNumber(-0.3, 0.3)) / (count + 1)
+			local height = from.Y + (cruise - from.Y) * math.min(1, a * 1.6) + rng:NextNumber(-25, 35)
+			local p = from + flat * a + side * rng:NextNumber(-spread, spread)
+			table.insert(route, Vector3.new(p.X, height, p.Z))
+		end
+		-- come in above the area from a slightly different angle each time, then drop down
+		table.insert(route, to + Vector3.new(rng:NextNumber(-25, 25), rng:NextNumber(35, 70), rng:NextNumber(-25, 25)))
+		table.insert(route, to + Vector3.new(0, 4, 0))
+		return route
+	end
+
+	-- Obstacle avoidance: only solid parts count, players / NPCs are ignored
+	local function solidFilter(params)
+		local ignore = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p.Character then table.insert(ignore, p.Character) end
+		end
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ignore
+		params.RespectCanCollide = true
+		return params
+	end
+
+	local function isClear(from, dir, length, params)
+		local ok, hit = pcall(function()
+			return workspace:Spherecast(from, CONFIG.FLY_AVOID_RADIUS, dir * length, params)
+		end)
+		if not ok then hit = workspace:Raycast(from, dir * length, params) end
+		if hit then return false, hit.Distance end
+		return true, length
+	end
+
+	-- { turn sideways, tilt up }, smallest change of course first
+	local AVOID_ANGLES = {
+		{ 0, 25 }, { 30, 0 }, { -30, 0 }, { 30, 25 }, { -30, 25 }, { 0, 50 },
+		{ 60, 0 }, { -60, 0 }, { 60, 35 }, { -60, 35 }, { 0, 75 },
+		{ 95, 15 }, { -95, 15 }, { 135, 35 }, { -135, 35 }, { 0, -35 },
+	}
+
+	local function steerAround(pos, want, length, params, side)
+		local clear, free = isClear(pos, want, length, params)
+		if clear then return want, false, side end
+		local flat = Vector3.new(want.X, 0, want.Z)
+		flat = flat.Magnitude > 0.001 and flat.Unit or Vector3.new(0, 0, -1)
+		local pitch = math.asin(math.clamp(want.Y, -1, 1))
+		local bestDir, bestFree = want, free
+		for _, a in ipairs(AVOID_ANGLES) do
+			-- "side" keeps picking the same way around, so it does not wobble left / right
+			local turned = CFrame.Angles(0, math.rad(a[1] * side), 0):VectorToWorldSpace(flat)
+			local tilt = math.clamp(pitch + math.rad(a[2]), -1.37, 1.37)
+			local dir = turned * math.cos(tilt) + Vector3.new(0, math.sin(tilt), 0)
+			local ok, d = isClear(pos, dir, length, params)
+			if ok then
+				if a[1] ~= 0 then side = (a[1] * side > 0) and 1 or -1 end
+				return dir, true, side
+			end
+			if d > bestFree then bestDir, bestFree = dir, d end
+		end
+		return Vector3.new(bestDir.X, bestDir.Y + 1, bestDir.Z).Unit, true, side -- boxed in: climb
+	end
+
+	-- move route points that landed inside terrain / buildings up into open air
+	local function liftIntoOpenAir(route)
+		local params = solidFilter(OverlapParams.new())
+		for i = 1, #route - 1 do
+			for _ = 1, 12 do
+				if #workspace:GetPartBoundsInRadius(route[i], CONFIG.FLY_AVOID_RADIUS * 2, params) == 0 then break end
+				route[i] += Vector3.new(0, 25, 0)
+			end
+		end
+		return route
+	end
+
+	-- Points the camera at "goal" (or around whatever is in the way) and flies until it is reached.
+	-- passThrough = keep moving into the next point instead of stopping
+	local function flyTo(hrp, goal, radius, alive, passThrough)
+		local cam = workspace.CurrentCamera
+		local aim = cam.CFrame.LookVector
+		local best, bestAt = math.huge, os.clock()
+		local lastPos, speed, pulse, idle = hrp.Position, 50, 0, 0
+		local params, nextScan = nil, 0
+		local steer, avoiding, side, avoidTime = nil, false, rng:NextInteger(0, 1) * 2 - 1, 0
+
+		while alive() do
+			local dt = math.max(RunService.RenderStepped:Wait(), 1 / 240)
+			if not alive() then break end
+			local pos = hrp.Position
+			local moved = (pos - lastPos).Magnitude / dt
+			speed += (moved - speed) * 0.2
+			lastPos = pos
+
+			local delta = goal - pos
+			local dist = delta.Magnitude
+			if dist <= math.max(radius, speed * dt * 2) then
+				if not passThrough then releaseKeys() end
+				return true
+			end
+
+			if os.clock() >= nextScan then
+				nextScan = os.clock() + 0.08
+				params = solidFilter(RaycastParams.new())
+				local ahead = math.clamp(speed * 0.8, CONFIG.FLY_LOOK_AHEAD[1], CONFIG.FLY_LOOK_AHEAD[2])
+				-- never scan past the goal, or the ground under the area would count as an obstacle
+				ahead = math.min(ahead, math.max(1, dist - radius))
+				steer, avoiding, side = steerAround(pos, delta.Unit, ahead, params, side)
+			end
+
+			local want = avoiding and steer or delta.Unit
+			local turned = aim:Lerp(want, math.clamp(dt * ((avoiding or dist < 80) and 12 or 4), 0, 1))
+			aim = turned.Magnitude > 0.01 and turned.Unit or want
+			-- keep just short of straight up / down, where the camera has no "forward"
+			local y = math.clamp(aim.Y, -0.98, 0.98)
+			local flat = Vector3.new(aim.X, 0, aim.Z)
+			flat = flat.Magnitude > 0.001 and flat.Unit or Vector3.new(0, 0, -1)
+			local dir = flat * math.sqrt(1 - y * y) + Vector3.new(0, y, 0)
+
+			local camPos = pos - dir * 16
+			cam.CameraType = Enum.CameraType.Scriptable
+			cam.CFrame = CFrame.lookAt(camPos, camPos + dir)
+
+			-- tap instead of hold when close, so fast flyers do not overshoot
+			pulse += math.clamp(dist / math.max(1, speed * 0.4), 0.15, 1)
+			local press = pulse >= 1
+			if press then pulse -= 1 end
+			-- do not push on while the camera still points into something close
+			local aligned = aim:Dot(want) > 0.7 or (not avoiding and isClear(pos, aim, 25, params))
+			setForward(press and aligned)
+
+			-- no movement at all while pushing forward: switch to dragging the thumbstick
+			if aligned and moved < 3 then idle += dt else idle = 0 end
+			if idle > 1.2 and not useStick and UserInputService.TouchEnabled then
+				useStick, idle = true, 0
+				bestAt = os.clock()
+			end
+
+			-- going around something may take you further away for a while, that is not "stuck"
+			if avoiding and moved > 10 and avoidTime < 8 then
+				avoidTime += dt
+				bestAt = os.clock()
+			end
+			if dist < best - 3 then
+				best, bestAt = dist, os.clock()
+			elseif os.clock() - bestAt > 4 then
+				releaseKeys()
+				return false -- stuck on something
+			end
+		end
+		releaseKeys()
+		return false
+	end
+
+	QUEST_API.flyToStat = function()
+		local opt = getSelectedStatOption()
+		local char = player.Character
+		if not (opt and char) then return end
+		if activeChar == char and activeOpt == opt then return end -- already on the way
+
+		serial += 1
+		local mine = serial
+		activeChar, activeOpt = char, opt
+		releaseKeys()
+		local npcWasOn = npcFarmEnabled
+
+		task.spawn(function()
+			local hum = char:WaitForChild("Humanoid", 8)
+			local hrp = char:WaitForChild("HumanoidRootPart", 8)
+			local function alive()
+				return mine == serial and isCurrent() and statFarmEnabled and CONFIG.FLY_TO_STAT and not DT.enabled
+					and (npcWasOn or not npcFarmEnabled)
+					and player.Character == char and hum ~= nil and hum.Health > 0
+					and hrp ~= nil and hrp.Parent ~= nil
+					and getSelectedStatOption() == opt
+			end
+			local function status(text)
+				if DT.statLbl and mine == serial then DT.statLbl.Text = opt.Name .. "  •  " .. text end
+			end
+
+			local arrived = false
+			local oldCamType = nil
+			local ok, err = pcall(function()
+				task.wait(rng:NextNumber(CONFIG.FLY_SPAWN_WAIT[1], CONFIG.FLY_SPAWN_WAIT[2]))
+				if not alive() then return end
+				if (hrp.Position - opt.Position).Magnitude <= 20 then
+					arrived = true
+					return
+				end
+				hum:UnequipTools()
+				status("taking off")
+				if not startFlight(hum, hrp, alive) then
+					if alive() then pushLog("Fly: could not start flying (is flight unlocked?)") end
+					return
+				end
+				oldCamType = workspace.CurrentCamera.CameraType
+
+				local route = liftIntoOpenAir(buildRoute(hrp.Position, opt.Position))
+				pushLog(string.format("Flying to %s (%d-point random route)", opt.SpotName, #route))
+				local stuck, i = 0, 1
+				while i <= #route and alive() do
+					status(string.format("flying %d/%d", i, #route))
+					local last = i == #route
+					if flyTo(hrp, route[i], last and 10 or 30, alive, not last) then
+						i += 1
+					elseif alive() then
+						stuck += 1
+						if stuck > 6 then
+							pushLog("Fly: gave up, route keeps getting blocked")
+							return
+						end
+						if not isFlying(hum, hrp) and not startFlight(hum, hrp, alive) then return end
+						-- go up and around whatever is in the way
+						table.insert(route, i, hrp.Position + Vector3.new(rng:NextNumber(-60, 60), rng:NextNumber(40, 100), rng:NextNumber(-60, 60)))
+					end
+				end
+				arrived = i > #route
+			end)
+
+			releaseKeys()
+			if oldCamType then
+				workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+				if hum and player.Character == char then workspace.CurrentCamera.CameraSubject = hum end
+			end
+			if not ok then pushLog("Fly error: " .. tostring(err)) end
+
+			-- only drop out of flight on arrival (cancelling mid-air must not make you fall)
+			if arrived and alive() and isFlying(hum, hrp) then
+				toggleFlight()
+			end
+
+			if arrived and alive() then
+				-- short smooth glide over the last few studs so you sit exactly on the spot
+				local from, started = hrp.CFrame, os.clock()
+				local goal = CFrame.new(opt.Position) * from.Rotation
+				while alive() do
+					local a = math.min(1, (os.clock() - started) / 0.6)
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.CFrame = from:Lerp(goal, a)
+					if a >= 1 then break end
+					RunService.Heartbeat:Wait()
+				end
+				task.wait(0.4)
+				if alive() then
+					lastGrindPosition = opt.Position
+					equipTrainingToolForCategory(opt.Category)
+					recordGrindState(opt.Position, opt.Name, nil)
+					status("ON")
+					pushLog("Arrived at " .. opt.SpotName)
+				end
+			elseif mine == serial and not statFarmEnabled and DT.statLbl then
+				DT.statLbl.Text = opt.Name .. " (OFF)"
+			end
+			if mine == serial then activeChar, activeOpt = nil, nil end
+		end)
+	end
+end
+
 local function applySelectedStat(shouldTeleport)
 	local opt = getSelectedStatOption()
 	if not opt then return end
+	if shouldTeleport and statFarmEnabled and CONFIG.FLY_TO_STAT then
+		recordGrindState(opt.Position, opt.Name, nil)
+		QUEST_API.flyToStat() -- equips the tool after landing
+		return
+	end
 	if shouldTeleport then
-		if startStatFlight then
-			startStatFlight(opt.Position, opt.Name, opt.Category)
-		end
-	else
-		-- A new selection or disabling the farm must stop any route already in progress.
-		if startStatFlight then startStatFlight(nil) end
+		teleportOnceToPosition(opt.Position)
 	end
 	equipTrainingToolForCategory(opt.Category)
 	recordGrindState(shouldTeleport and opt.Position or lastGrindPosition, opt.Name, nil)
@@ -1635,6 +2073,11 @@ local function returnToSpot(info)
 	local mySerial = returnSerial
 	suppressSampleUntil = os.clock() + (info.Long and 14 or 6)
 
+	if statFarmEnabled and CONFIG.FLY_TO_STAT then
+		QUEST_API.flyToStat()
+		return
+	end
+
 	task.spawn(function()
 		local checkpoints = info.Long and { 0.5, 1.5, 3, 5, 8, 12 } or { 0.2, 0.6, 1.2, 2.0, 3.0, 4.5 }
 		local wantsTool = info.ToolName and info.ToolName ~= ""
@@ -1683,127 +2126,6 @@ local function returnToSpot(info)
 	end)
 end
 
--- Auto Farm Stats travel: activate the game's double-jump flight and follow a
--- newly randomized set of airborne waypoints. No PivotTo/teleport is used.
-local statFlightSerial = 0
-startStatFlight = function(destination, label, category)
-	statFlightSerial += 1
-	local mySerial = statFlightSerial
-
-	if not destination then
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum then pcall(function() hum:Move(Vector3.zero, false) end) end
-		return
-	end
-
-	task.spawn(function()
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not (char and hum and hrp) then return end
-
-		-- Configurable pause before takeoff; changing target/disabling cancels the wait.
-		local delaySeconds = math.clamp(tonumber(CONFIG.STAT_FLIGHT_DELAY) or 10, 5, 40)
-		local delayEnds = os.clock() + delaySeconds
-		pushLog("Flight starting in " .. tostring(delaySeconds) .. "s")
-		while os.clock() < delayEnds do
-			if not isCurrent() or mySerial ~= statFlightSerial or player.Character ~= char then return end
-			task.wait(0.1)
-		end
-
-		local readyUntil = os.clock() + 8
-		while hum.Health > 0 and hrp.Parent and os.clock() < readyUntil do
-			if not isCurrent() or mySerial ~= statFlightSerial then return end
-			task.wait(0.1)
-		end
-		if not (hum.Health > 0 and hrp.Parent) then return end
-
-		local origin = hrp.Position
-		local target = destination + Vector3.new(0, 7, 0)
-		local delta = target - origin
-		local flat = Vector3.new(delta.X, 0, delta.Z)
-		local side = flat.Magnitude > 1 and Vector3.new(-flat.Unit.Z, 0, flat.Unit.X) or Vector3.new(1, 0, 0)
-		local rng = Random.new()
-		local waypointCount = rng:NextInteger(4, 6)
-		local cruiseY = math.max(origin.Y, target.Y) + rng:NextNumber(35, 65)
-		local waypoints = {}
-
-		for i = 1, waypointCount do
-			local t = i / (waypointCount + 1)
-			local lateral = rng:NextNumber(-1, 1) * rng:NextNumber(18, 55)
-			local vertical = math.sin(t * math.pi) * rng:NextNumber(12, 28)
-			local base = origin:Lerp(target, t)
-			local y = base.Y + (cruiseY - base.Y) * math.sin(t * math.pi) + vertical
-			table.insert(waypoints, Vector3.new(base.X, y, base.Z) + side * lateral)
-		end
-		table.insert(waypoints, target)
-
-		pushLog("Auto Farm Stats: flying route to " .. tostring(label or "selected area"))
-
-		-- The game activates flight on a real double-jump input. Try to send
-		-- two Space taps so the game's JumpRequest listener can detect them;
-		-- fall back to Humanoid jump states if virtual input is unavailable.
-		local sentJumpInput = false
-		pcall(function()
-			local vim = game:GetService("VirtualInputManager")
-			for tap = 1, 2 do
-				vim:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-				task.wait(0.07)
-				vim:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
-				if tap == 1 then task.wait(0.16) end
-			end
-			sentJumpInput = true
-		end)
-		if not sentJumpInput then
-			pcall(function()
-				hum.Jump = true
-				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-			end)
-			task.wait(0.16)
-			pcall(function()
-				hum.Jump = true
-				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-			end)
-		end
-		task.wait(0.2)
-
-		for waypointIndex, waypoint in ipairs(waypoints) do
-			if not isCurrent() or mySerial ~= statFlightSerial or hum.Health <= 0 then
-				pcall(function() hum:Move(Vector3.zero, false) end)
-				return
-			end
-
-			local timeout = os.clock() + math.clamp((waypoint - hrp.Position).Magnitude / 22, 5, 24)
-			while os.clock() < timeout do
-				if not isCurrent() or mySerial ~= statFlightSerial or hum.Health <= 0
-					or not hrp.Parent or player.Character ~= char then
-					pcall(function() hum:Move(Vector3.zero, false) end)
-					return
-				end
-
-				local offset = waypoint - hrp.Position
-				if offset.Magnitude <= (waypointIndex == #waypoints and 10 or 13) then
-					break
-				end
-				pcall(function()
-					hum:Move(offset.Unit, false)
-				end)
-				task.wait(0.08)
-			end
-		end
-
-		pcall(function() hum:Move(Vector3.zero, false) end)
-		if not isCurrent() or mySerial ~= statFlightSerial or hum.Health <= 0 then return end
-
-		-- Equip only after the route; never snap the character to the destination.
-		if category then equipTrainingToolForCategory(category) end
-		lastGrindPosition = destination
-		lastGrindLabel = label or "Selected Stat Area"
-		pushLog("Reached " .. tostring(label or "selected stat area") .. " by flight")
-	end)
-end
-
 local function hookCharacterDeath(char)
 	if not char then return end
 	local hum = char:WaitForChild("Humanoid", 6)
@@ -1849,15 +2171,13 @@ local function hookCharacterDeath(char)
 		end
 		deathPos = deathPos or lastGrindPosition
 
-		if CONFIG.RETURN_ON_RESPAWN and deathPos and not statFarmEnabled then
+		if CONFIG.RETURN_ON_RESPAWN and deathPos then
 			pendingRespawnReturn = {
 				Position = deathPos,
 				ToolName = toolName,
 				Label = label,
 			}
 			pushLog("Saved respawn return -> " .. label .. (toolName and (" [" .. toolName .. "]") or ""))
-		elseif statFarmEnabled then
-			pendingRespawnReturn = nil
 		end
 
 		if CONFIG.AUTO_RESPAWN then
@@ -1900,17 +2220,7 @@ player.CharacterAdded:Connect(function(char)
 	end)
 	task.spawn(hookCharacterDeath, char)
 
-	if statFarmEnabled then
-		pendingRespawnReturn = nil
-		local opt = getSelectedStatOption()
-		if opt then
-			task.delay(0.8, function()
-				if isCurrent() and statFarmEnabled and player.Character == char then
-					startStatFlight(opt.Position, opt.Name, opt.Category)
-				end
-			end)
-		end
-	elseif CONFIG.RETURN_ON_RESPAWN and pendingRespawnReturn and hrp then
+	if CONFIG.RETURN_ON_RESPAWN and pendingRespawnReturn and hrp then
 		local info = pendingRespawnReturn
 		pendingRespawnReturn = nil
 		returnToSpot(info)
@@ -1974,6 +2284,7 @@ local function collectConfig()
 		MAIN_TRAIN = CONFIG.MAIN_TRAIN,
 		AUTO_TRAIN = CONFIG.AUTO_TRAIN,
 		STEADY_CAMERA = CONFIG.STEADY_CAMERA,
+		FLY_TO_STAT = CONFIG.FLY_TO_STAT,
 		AUTO_FARM_MS = CONFIG.AUTO_FARM_MS,
 		AUTO_FARM_JF = CONFIG.AUTO_FARM_JF,
 		AUTO_EXECUTE_ENABLED = CONFIG.AUTO_EXECUTE_ENABLED,
@@ -2077,6 +2388,7 @@ local function loadConfig()
 	CONFIG.AUTO_SATH_QUEST = bool("AUTO_SATH_QUEST", CONFIG.AUTO_SATH_QUEST)
 	CONFIG.AUTO_TRAIN = bool("AUTO_TRAIN", CONFIG.AUTO_TRAIN)
 	CONFIG.STEADY_CAMERA = bool("STEADY_CAMERA", CONFIG.STEADY_CAMERA)
+	CONFIG.FLY_TO_STAT = bool("FLY_TO_STAT", CONFIG.FLY_TO_STAT)
 	do
 		local mt = str("MAIN_TRAIN", CONFIG.MAIN_TRAIN)
 		if mt == "FS" or mt == "BT" or mt == "PSY" or mt == "MS" or mt == "JF" then CONFIG.MAIN_TRAIN = mt end
@@ -3229,57 +3541,15 @@ QUEST_API.statDropdownRow, QUEST_API.setStatDropdown = makeSearchDropdownRow(
 	end
 )
 
--- Flight start delay slider (5-40 seconds).
-do
-	local delayRow = makeInstance("Frame", {
-		LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 62),
-		BackgroundColor3 = C.card, BackgroundTransparency = 0.08, BorderSizePixel = 0,
-	}, statsPage)
-	round(delayRow, 14); border(delayRow)
-	local delayTitle = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 7), Size = UDim2.new(1, -100, 0, 18),
-		BackgroundTransparency = 1, Text = "Flight Start Delay", TextColor3 = C.text,
-		TextSize = 12, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
-	}, delayRow)
-	local delayValue = makeInstance("TextLabel", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 7),
-		Size = UDim2.fromOffset(62, 18), BackgroundTransparency = 1,
-		Text = tostring(CONFIG.STAT_FLIGHT_DELAY) .. "s", TextColor3 = C.accent,
-		TextSize = 12, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right,
-	}, delayRow)
-	local track = makeInstance("TextButton", {
-		Position = UDim2.new(0, 14, 0, 34), Size = UDim2.new(1, -28, 0, 14),
-		BackgroundColor3 = C.btnIdle, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
-	}, delayRow)
-	round(track, 7)
-	local fill = makeInstance("Frame", {
-		Size = UDim2.new((CONFIG.STAT_FLIGHT_DELAY - 5) / 35, 0, 1, 0),
-		BackgroundColor3 = C.accent, BorderSizePixel = 0,
-	}, track)
-	round(fill, 7)
-	local draggingDelay = false
-	local function setFlightDelayFromX(x)
-		local width = math.max(track.AbsoluteSize.X, 1)
-		local ratio = math.clamp((x - track.AbsolutePosition.X) / width, 0, 1)
-		local seconds = math.clamp(math.floor(5 + ratio * 35 + 0.5), 5, 40)
-		CONFIG.STAT_FLIGHT_DELAY = seconds
-		delayValue.Text = tostring(seconds) .. "s"
-		fill.Size = UDim2.new((seconds - 5) / 35, 0, 1, 0)
+makeToggleRow(statsPage, 6, "🕊", "Fly To Stat Area",
+	"ON: fly there on a random route (needs flight unlocked). OFF: teleport.",
+	CONFIG.FLY_TO_STAT,
+	function(val)
+		CONFIG.FLY_TO_STAT = val
+		pushLog("Fly To Stat Area: " .. (val and "ON" or "OFF"))
+		if statFarmEnabled and QUEST_API.setStatFarm then QUEST_API.setStatFarm(true) end
 	end
-	track.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			draggingDelay = true; setFlightDelayFromX(input.Position.X)
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if draggingDelay and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			setFlightDelayFromX(input.Position.X)
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then draggingDelay = false end
-	end)
-end
+)
 
 makeToggleRow(statsPage, 4, "»", "Auto Farm Movement Speed",
 	"Farms Movement Speed while idle.",
@@ -3730,9 +4000,6 @@ DT.statLbl = statStatusLbl
 
 QUEST_API.setStatFarm = function(on)
 	statFarmEnabled = on == true
-	if not statFarmEnabled and startStatFlight then
-		startStatFlight(nil)
-	end
 	if statFarmEnabled and DT.enabled and DT.setEnabled then
 		DT.setEnabled(false, true)
 	end
