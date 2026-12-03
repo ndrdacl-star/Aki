@@ -18,8 +18,25 @@ local player = Players.LocalPlayer
 -- NOTE: A modified client can bypass this or spoof a UserId. For strong
 -- enforcement, validate access from trusted Roblox server-side code.
 local AUTH_URL = "https://demonic-sect-auth.ndrdacl.workers.dev/check?userId="
+local function fetchHttpText(url)
+    if type(game.HttpGet) == "function" then
+        local ok, body = pcall(function() return game:HttpGet(url) end)
+        if ok and type(body) == "string" and #body > 0 then return body end
+    end
+    local req = request or http_request or (syn and syn.request)
+    if type(req) == "function" then
+        local ok, response = pcall(req, { Url = url, Method = "GET" })
+        if ok and type(response) == "table" then
+            local status = tonumber(response.StatusCode)
+            if (not status or (status >= 200 and status < 400)) and type(response.Body) == "string" and #response.Body > 0 then
+                return response.Body
+            end
+        end
+    end
+    error("No supported HTTP request function is available")
+end
 local authOk, authData = pcall(function()
-    local response = game:HttpGet(AUTH_URL .. tostring(player.UserId))
+    local response = fetchHttpText(AUTH_URL .. tostring(player.UserId))
     return HttpService:JSONDecode(response)
 end)
 
@@ -77,20 +94,3 @@ local CONFIG = {
 	QUEST_SPOT_TIERS      = { Stone = 100, Crystal = 100e3 },
 	-- Where Movement Speed / Jump Force are trained (Auto Train teleports here once)
 	MSJF_SPOTS            = {
-		MS = Vector3.new(-446, 266, 1452),
-		JF = Vector3.new(-460, 262, 1484),
-	},
-	-- Tools shown in the game's side bar (names are matched loosely, first match wins)
-	FS_WEIGHT_TOOLS       = { "FS Weight", "Fist Weight", "Dumbbell", "Dumbell" },
-	BT_CHAIN_TOOLS        = { "BT Chains", "BT Chain", "Chains" },
-	LEG_WEIGHT_TOOLS      = { "Leg Weight" },
-	USE_BT_CHAINS         = false, -- hold the chain tool + start the chosen chain while training BT (needs 25T+ BT)
-	BT_CHAIN              = 1,     -- 1..4
-	USE_FIST_WEIGHT       = false, -- fire the game's own Fist Weight request directly while training FS (no need to hold the dumbbell)
-	FIST_WEIGHT_TIER      = 1,     -- 1 or 2
-	-- BT needed for each BT area when training with a chain (chain 2-4 are untested in the game)
-	BT_CHAIN_REAL         = {
-		[1] = { ["100 BT"] = 25e12,  ["10K BT"] = 66.25e12, ["100K BT"] = 175.5e12, ["1M BT"] = 465.2e12,
-		        ["10M BT"] = 1.232e15, ["1B BT"] = 3.267e15, ["100B BT"] = 8.657e15, ["10T BT"] = 22.94e15 },
-		[2] = { ["100 BT"] = 60e15,  ["10K BT"] = 159e15,  ["100K BT"] = 421.3e15, ["1M BT"] = 1.116e18,
-		        ["10M BT"] = 2.958e18, ["1B BT"] = 7.841e18, ["100B BT"] = 20.77e18, ["10T BT"] = 55.06e18 },
