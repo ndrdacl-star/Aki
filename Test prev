@@ -1,0 +1,116 @@
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	}, sidebar)
+	sphere(searchBox)
+	border(searchBox)
+	makeInstance("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 6) }, searchBox)
+
+	local hiddenBySearch = {}
+
+	local function rowText(row)
+		local parts = {}
+		if row:IsA("TextLabel") or row:IsA("TextButton") then
+			parts[#parts + 1] = row.Text
+		end
+		for _, d in ipairs(row:GetDescendants()) do
+			if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then
+				parts[#parts + 1] = d.Text
+			end
+		end
+		return string.lower(table.concat(parts, " "))
+	end
+
+	local function applySearch()
+		local q = string.lower(searchBox.Text or "")
+		q = string.match(q, "^%s*(.-)%s*$") or ""
+		local counts = {}
+
+		for key, page in pairs(pages) do
+			local matches = 0
+			local pageHit = q ~= "" and string.find(string.lower(key), q, 1, true) ~= nil
+			for _, row in ipairs(page:GetChildren()) do
+				if row:IsA("GuiObject") then
+					if q == "" then
+						if hiddenBySearch[row] then
+							row.Visible = true
+							hiddenBySearch[row] = nil
+						end
+					elseif row.Visible or hiddenBySearch[row] then
+						if pageHit or string.find(rowText(row), q, 1, true) then
+							row.Visible = true
+							hiddenBySearch[row] = nil
+							matches += 1
+						else
+							row.Visible = false
+							hiddenBySearch[row] = true
+						end
+					end
+				end
+			end
+			counts[key] = matches
+		end
+
+		for key, btn in pairs(navRows) do
+			btn.TextTransparency = (q ~= "" and (counts[key] or 0) == 0) and 0.6 or 0
+		end
+
+		if q ~= "" and (counts[activePageKey] or 0) == 0 then
+			for _, item in ipairs(NAV_ITEMS) do
+				if (counts[item.Key] or 0) > 0 then
+					switchPage(item.Key)
+					break
+				end
+			end
+		end
+	end
+
+	searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
+end
+
+--// Background loops, resume & instance registration
+genv.RYU_HUB_GUI = gui
+
+-- Auto Sath Quest: ONLY claims / re-takes Sath's quest. It never teleports or farms anything.
+task.spawn(function()
+	while gui.Parent and isCurrent() do
+		if CONFIG.AUTO_SATH_QUEST then
+			local rs = game:GetService("ReplicatedStorage")
+			local remote = rs:WaitForChild("RemoteEvent", 5)
+			if remote then
+				remote:FireServer({ "QuestTalkStart" })
+				task.wait(0.3)
+				remote:FireServer({ "QuestTalkEnd", "Sath" })
+			end
+			task.wait(math.max(1, CONFIG.SATH_QUEST_INTERVAL))
+		else
+			task.wait(0.5)
+		end
+	end
+end)
+
+task.spawn(function()
+	while gui.Parent and isCurrent() do
+		samplePosition()
+		task.wait(0.25)
+	end
+end)
+
+task.spawn(function()
+	while gui.Parent and isCurrent() do
+		task.wait(5)
+		if CONFIG.AUTO_SAVE_ENABLED then
+			saveConfig(false)
+		end
+	end
+end)
+
+if pendingResume then
+	local info = pendingResume
+	pendingResume = nil
+	task.spawn(function()
+		if not game:IsLoaded() then game.Loaded:Wait() end
+		if not player.Character then player.CharacterAdded:Wait() end
+		pushLog("Resuming last session -> " .. tostring(info.Label))
+		returnToSpot(info)
+	end)
+end
