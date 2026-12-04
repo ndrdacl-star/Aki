@@ -403,7 +403,7 @@ local function runKeyGate()
 	local getBtn = button("Get Key", 0, 20, C.btnIdle)
 	local verifyBtn = button("Verify", 0.5, 5, C.btnActive)
 
-	-- Shows the Pastebin link so it can be copied by hand if the clipboard is unavailable
+	-- Shows the key link so it can be copied by hand if the clipboard is unavailable
 	local linkBox = textBox(172, 28, "")
 	linkBox.TextEditable = false
 	linkBox.TextSize = 11
@@ -568,15 +568,15 @@ local function runKeyGate()
 				return
 			end
 			local url = data.pasteUrl
-			if type(url) ~= "string" or not string.match(url, "^https://pastebin%.com/[%w/]+$") then
-				setStatus("The key server did not return a valid Pastebin link.", COLOR_ERROR)
+			if type(url) ~= "string" or not (string.match(url, "^https://pastebin%.com/[%w/]+$") or string.match(url, "^https://work%.ink/[%w/_%-]+$")) then
+				setStatus("The key server did not return a valid key link.", COLOR_ERROR)
 				return
 			end
 			linkBox.Text = url
 			linkBox.Visible = true
 			local copied = type(clipboard) == "function" and pcall(clipboard, url)
 			if copied then
-				setStatus("Link copied! Paste it into your browser, copy your key, then enter it above.", COLOR_OK)
+				setStatus("Link copied! Open it in your browser, finish the steps, then enter your key above.", COLOR_OK)
 			else
 				setStatus("Copy the link above into your browser to get your key.", COLOR_OK)
 			end
@@ -9713,4 +9713,3 @@ if pendingResume then
 		returnToSpot(info)
 	end)
 end
-
