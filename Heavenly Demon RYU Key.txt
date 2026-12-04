@@ -1915,10 +1915,29 @@ end
 
 local function teleportOnceToPosition(pos)
 	local char = player.Character
-	if char and pos then
-		char:PivotTo(CFrame.new(pos))
-		lastGrindPosition = pos
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not (char and hrp and pos) then return end
+	local dist = (hrp.Position - pos).Magnitude
+	if dist > 8 then
+		-- noclip only while moving, then restore collisions
+		local was = {}
+		for _, p in ipairs(char:GetDescendants()) do
+			if p:IsA("BasePart") and p.CanCollide then was[#was + 1] = p end
+		end
+		local conn = RunService.Stepped:Connect(function()
+			for _, p in ipairs(was) do p.CanCollide = false end
+		end)
+		local goal = CFrame.new(pos) * hrp.CFrame.Rotation
+		local info = TweenInfo.new(math.clamp(dist / 250, 0.2, 3), Enum.EasingStyle.Linear)
+		local tw = TweenService:Create(hrp, info, { CFrame = goal })
+		tw:Play()
+		pcall(function() tw.Completed:Wait() end)
+		conn:Disconnect()
+		for _, p in ipairs(was) do p.CanCollide = true end
+		hrp.AssemblyLinearVelocity = Vector3.zero
 	end
+	if char.Parent then char:PivotTo(CFrame.new(pos)) end
+	lastGrindPosition = pos
 end
 
 -- Invisibility: RemoteEvent:FireServer({ "Skill_Invisible" })
