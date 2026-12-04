@@ -1,0 +1,3 @@
+name = "ryu-hub-key-system"
+main = "functions/api/admin/set.js"
+compatibility_date = "2026-12-04"
