@@ -43,17 +43,17 @@
       <div><label for="note">Note (optional)</label><input id="note" maxlength="100" placeholder="Reason / who"></div>
     </div>
     <div class="row">
-      <button class="ok" data-status="active">Activate</button>
-      <button class="bad" data-status="blocked">Block</button>
-      <button class="ghost" data-status="remove">Remove entry</button>
+      <button type="button" class="ok" data-status="active">Activate</button>
+      <button type="button" class="bad" data-status="blocked">Block</button>
+      <button type="button" class="ghost" data-status="remove">Remove entry</button>
     </div>
-    <div id="msg" role="status"></div>
+    <div id="msg" role="status" class="err">Script has not started. If this stays, the page script is blocked or failed to load.</div>
   </section>
 
   <section class="card">
     <div class="row" style="margin-top:0;justify-content:space-between;align-items:center">
       <strong>Listed UserIds</strong>
-      <button class="ghost" id="refresh">Refresh</button>
+      <button type="button" class="ghost" id="refresh">Refresh</button>
     </div>
     <div class="tablewrap">
       <table>
@@ -66,21 +66,27 @@
 
 <script>
 (function () {
-  const $ = (id) => document.getElementById(id);
-  const msg = $("msg");
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $("msg");
 
   function say(text, ok) {
     msg.textContent = text;
     msg.className = ok ? "good" : "err";
   }
 
+  // Show any unexpected error on the page itself
+  window.addEventListener("error", function (e) { say("Page error: " + e.message, false); });
+  window.addEventListener("unhandledrejection", function (e) {
+    say("Page error: " + (e.reason && e.reason.message ? e.reason.message : e.reason), false);
+  });
+
   async function api(path, options) {
-    const key = $("adminKey").value.trim();
+    var key = $("adminKey").value.trim();
     if (!key) throw new Error("Enter your admin key first.");
-    const res = await fetch(path, Object.assign({}, options, {
-      headers: Object.assign({ "Authorization": "Bearer " + key, "Content-Type": "application/json" }, (options || {}).headers)
+    var res = await fetch(path, Object.assign({ cache: "no-store" }, options, {
+      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" }
     }));
-    let data = null;
+    var data = null;
     try { data = await res.json(); } catch (e) {}
     if (!res.ok || !data || !data.success) {
       throw new Error((data && data.error) || ("Request failed (HTTP " + res.status + ")"));
@@ -89,23 +95,23 @@
   }
 
   async function refresh() {
-    const data = await api("/admin/list");
-    const tbody = $("rows");
+    var data = await api("/admin/list");
+    var tbody = $("rows");
     tbody.textContent = "";
     if (!data.users.length) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 4; td.textContent = "No entries yet.";
-      tr.appendChild(td); tbody.appendChild(tr);
+      var tr0 = document.createElement("tr");
+      var td0 = document.createElement("td");
+      td0.colSpan = 4; td0.textContent = "No entries yet.";
+      tr0.appendChild(td0); tbody.appendChild(tr0);
       return;
     }
     data.users.forEach(function (u) {
-      const tr = document.createElement("tr");
-      const cells = [u.userId, null, u.note || "", u.updated ? new Date(u.updated).toLocaleString() : ""];
+      var tr = document.createElement("tr");
+      var cells = [u.userId, null, u.note || "", u.updated ? new Date(u.updated).toLocaleString() : ""];
       cells.forEach(function (value, i) {
-        const td = document.createElement("td");
+        var td = document.createElement("td");
         if (i === 1) {
-          const pill = document.createElement("span");
+          var pill = document.createElement("span");
           pill.className = "pill " + (u.status === "blocked" ? "blocked" : "active");
           pill.textContent = u.status;
           td.appendChild(pill);
@@ -118,7 +124,36 @@
     });
   }
 
-  document.querySelectorAll("button[data-status]").forEach(function (btn) {
-    btn.addEventListener("click", async function () {
-      const userId = $("userId").value.trim();
-      if (!/^[0-9]{1,15}$/.test(userId)) { say("UserId must be digits only.", false); return; }
+  async function setStatus(btn, status) {
+    var userId = $("userId").value.trim();
+    if (!/^[0-9]{1,15}$/.test(userId)) { say("UserId must be digits only.", false); return; }
+    btn.disabled = true;
+    say("Working...", true);
+    try {
+      var data = await api("/admin/set", {
+        method: "POST",
+        body: JSON.stringify({ userId: userId, status: status, note: $("note").value.trim() })
+      });
+      say("UserId " + data.userId + ": " + data.status + ".", true);
+      await refresh();
+    } catch (e) { say(e.message, false); }
+    btn.disabled = false;
+  }
+
+  // One listener on the whole page, so buttons work no matter when they were created
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    if (btn.id === "refresh") {
+      say("Working...", true);
+      refresh().then(function () { say("List updated.", true); }, function (e) { say(e.message, false); });
+    } else if (btn.getAttribute("data-status")) {
+      setStatus(btn, btn.getAttribute("data-status"));
+    }
+  });
+
+  say("Page ready (v2). Enter your admin key and press Refresh.", true);
+})();
+</script>
+</body>
+</html>
