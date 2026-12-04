@@ -34,7 +34,7 @@ local CONFIG = {
 	MAIN_TRAIN            = "FS",  -- FS, BT, PSY, MS or JF
 	AUTO_TRAIN            = false,
 	STEADY_CAMERA         = true,
-	-- Auto Farm Stats travel: fly to the area on a random route instead of teleporting.
+	-- Auto Farm Stats travel: fly directly to the area instead of teleporting.
 	-- Needs flight unlocked in game (double jump). Works with keyboard or touch controls.
 	FLY_TO_STAT           = true,
 	FLY_LOCK_CAMERA       = false,          -- false: camera stays free, only the character is moved along the route
@@ -108,6 +108,17 @@ local CONFIG = {
 	-- Tool names for training tabs
 	FS_TOOL_NAME          = "Fist Training",
 	PSY_TOOL_NAME         = "Meditate",
+
+	-- Auto Sath Quest, Psychic objectives: below the Psychic area requirement (1M) the hub trains with the tool
+	-- in this hotbar slot (1-9). The tool that really ends up in hand is checked against PSY_TOOL_NAME.
+	PSY_HOTBAR_SLOT       = 3,
+	-- Where to grind Psychic BEFORE the 1M area unlocks. This location is not known to the hub and is NOT guessed.
+	-- Fill it in as Vector3.new(x, y, z) and Auto Sath Quest flies there with the Auto Farm Stats flight.
+	-- Left as nil: it trains where you stand and never enters the 1M area early.
+	PSY_TRAIN_SPOT        = nil,
+	-- Psychic training below the 1M area: when standing on the ground and the Fly skill is unlocked, take off with the
+	-- same flight as Auto Farm Stats and train while flying. Set false to always train on the ground.
+	PSY_FLY_TRAIN         = true,
 
 	-- Stat estimator defaults (FS, BT, PSY, MS, JF, or AUTO)
 	STAT_GOAL_MODE        = "AUTO", -- "AUTO", "FS", "BT", "PSY", "MS", "JF"
@@ -245,6 +256,14 @@ local CONFIG = {
 	DEFAULT_W             = 600,
 	DEFAULT_H             = 385,
 }
+
+-- Optional Psychic grind spot for Auto Sath Quest (below the 1M area). Appended as the LAST stat option so every
+-- existing option keeps its index; only added when PSY_TRAIN_SPOT was filled in above.
+if typeof(CONFIG.PSY_TRAIN_SPOT) == "Vector3" then
+	table.insert(CONFIG.STAT_OPTIONS, {
+		Name = "Psychic • Sath training (below 1M)", Category = "PSY", SpotName = "Sath PSY Train", Position = CONFIG.PSY_TRAIN_SPOT,
+	})
+end
 
 local C = {
 	bg         = Color3.fromRGB(10, 11, 15),
@@ -1973,7 +1992,7 @@ local function equipTrainingToolForCategory(category)
 	end
 end
 
---// Fly to a stat area with the game's own flight controls (random route every trip)
+--// Fly to a stat area with the game's own flight controls (direct route + temporary noclip)
 do
 	local serial = 0
 	local activeChar, activeTarget, activeAlive = nil, nil, nil -- trip in progress
@@ -2155,32 +2174,9 @@ do
 	end
 
 	local function buildRoute(from, to)
-		local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-		local dist = flat.Magnitude
-		local rise = math.abs(to.Y - from.Y)
-		local route = {}
-		-- Mostly straight up / down (sky islands: FS, PSY) or a short hop: fly straight, no sideways bends.
-		-- Bends only make the view swing around.
-		local direct = dist < 150 or dist < rise * 0.6
-		if not direct then
-			local cruise = math.max(from.Y, to.Y) + rng:NextNumber(CONFIG.FLY_CRUISE_HEIGHT[1], CONFIG.FLY_CRUISE_HEIGHT[2])
-			local side = dist > 1 and Vector3.new(-flat.Z, 0, flat.X).Unit or Vector3.new(1, 0, 0)
-			local spread = math.clamp(dist * CONFIG.FLY_SIDE_SPREAD, 20, CONFIG.FLY_MAX_SIDE)
-			table.insert(route, from + flat * 0.05 + Vector3.new(0, rng:NextNumber(30, 80), 0)) -- take off
-			local count = rng:NextInteger(CONFIG.FLY_WAYPOINTS[1], CONFIG.FLY_WAYPOINTS[2])
-			for i = 1, count do
-				local a = (i + rng:NextNumber(-0.2, 0.2)) / (count + 1)
-				local height = from.Y + (cruise - from.Y) * math.min(1, a * 1.6) + rng:NextNumber(-15, 25)
-				local p = from + flat * a + side * rng:NextNumber(-spread, spread)
-				table.insert(route, Vector3.new(p.X, height, p.Z))
-			end
-		end
-		-- come in above the area, then the camera locks on it
-		if dist > 100 or rise > 100 then
-			table.insert(route, to + Vector3.new(rng:NextNumber(-15, 15), rng:NextNumber(30, 50), rng:NextNumber(-15, 15)))
-		end
-		table.insert(route, to)
-		return route
+		-- One destination only: no randomized bends, side offsets, or extra approach points.
+		-- Noclip is enabled for the flight, so the character can take the shortest line.
+		return { to }
 	end
 
 	-- Obstacle avoidance: only solid parts count, players / NPCs are ignored
@@ -2550,16 +2546,9 @@ do
 				return true, locked and "lock" or nil
 			end
 
-			if os.clock() >= nextScan then
-				nextScan = os.clock() + (avoiding and 0.35 or 0.08) -- commit to a way around
-				params = solidFilter(RaycastParams.new())
-				local ahead = math.clamp(speed * 0.8, CONFIG.FLY_LOOK_AHEAD[1], CONFIG.FLY_LOOK_AHEAD[2])
-				-- never scan past the goal, or the ground under the area would count as an obstacle
-				ahead = math.min(ahead, math.max(1, dist - gRadius))
-				steer, avoiding, side = steerAround(pos, delta.Unit, ahead, params, side)
-			end
-
-			local want = avoiding and steer or delta.Unit
+			-- Keep a stable heading straight at the current target. Temporary noclip
+			-- prevents walls/buildings from causing repeated obstacle-avoidance detours.
+			local want = delta.Unit
 			if locked and not avoiding then
 				-- locked on: the camera points straight at the area, no sideways swinging
 				aim = clampDir(aim:Lerp(delta.Unit, math.min(1, dt * 14)), aim)
@@ -2726,6 +2715,32 @@ do
 			end
 
 			local finished, oldCamType = false, nil
+			local noclipConn, noclipOriginal = nil, {}
+			local function startTravelNoclip()
+				if noclipConn then return end
+				for _, part in ipairs(char:GetDescendants()) do
+					if part:IsA("BasePart") then
+						noclipOriginal[part] = part.CanCollide
+						part.CanCollide = false
+					end
+				end
+				noclipConn = RunService.Stepped:Connect(function()
+					if player.Character ~= char then return end
+					for _, part in ipairs(char:GetDescendants()) do
+						if part:IsA("BasePart") then
+							if noclipOriginal[part] == nil then noclipOriginal[part] = part.CanCollide end
+							part.CanCollide = false
+						end
+					end
+				end)
+			end
+			local function stopTravelNoclip()
+				if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
+				for part, wasCollidable in pairs(noclipOriginal) do
+					if part and part.Parent then part.CanCollide = wasCollidable end
+				end
+				table.clear(noclipOriginal)
+			end
 			local ok, err = pcall(function()
 				-- pause before taking off (a longer random pause after dying)
 				local w = spawnRange or CONFIG.FLY_SPAWN_WAIT
@@ -2778,6 +2793,8 @@ do
 					if alive() then pushLog("Fly: could not start flying (is flight unlocked?)") end
 					return
 				end
+				-- Enable noclip only after the game's double-jump flight has activated.
+				startTravelNoclip()
 				oldCamType = workspace.CurrentCamera.CameraType
 				if CONFIG.FLY_LOCK_CAMERA ~= false then
 					startCamera(hrp)
@@ -2830,6 +2847,7 @@ do
 					if alive() then pushLog("Fly: could not stop flying") end
 					return
 				end
+				stopTravelNoclip()
 
 				stopCamera()
 				local cam = workspace.CurrentCamera
@@ -2866,6 +2884,7 @@ do
 				finished = true
 			end)
 
+			stopTravelNoclip()
 			if mine == serial then
 				releaseKeys()
 				stopCamera()
@@ -2923,6 +2942,39 @@ do
 			targets[spot] = t
 		end
 		runTrip(t, afterDeath and CONFIG.NPC_DEATH_WAIT or nil, 1, takeRespawnFlag())
+	end
+
+	-- Used by Auto Sath Quest (Psychic training): hover with the game's own flight, through the same takeoff / landing
+	-- code the trips use (startFlight / isFlying / unfly). Never runs while a trip is flying.
+	QUEST_API.flightBusy = function()
+		return activeChar ~= nil and activeChar == player.Character and activeAlive ~= nil and activeAlive() == true
+	end
+	local function hoverParts()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hum and hrp and hum.Health > 0 then return char, hum, hrp end
+		return nil
+	end
+	local function hoverAlive(char, hum, hrp)
+		return function()
+			return isCurrent() and player.Character == char and hum.Health > 0 and hrp.Parent ~= nil and not QUEST_API.flightBusy()
+		end
+	end
+	QUEST_API.isFlying = function()
+		local char, hum, hrp = hoverParts()
+		return char ~= nil and isFlying(hum, hrp)
+	end
+	QUEST_API.startHover = function()
+		local char, hum, hrp = hoverParts()
+		if not char or QUEST_API.flightBusy() then return false end
+		return startFlight(hum, hrp, hoverAlive(char, hum, hrp)) == true
+	end
+	QUEST_API.stopHover = function()
+		local char, hum, hrp = hoverParts()
+		if not char or QUEST_API.flightBusy() then return false end
+		if not isFlying(hum, hrp) then return true end
+		return unfly(hum, hrp, hoverAlive(char, hum, hrp))
 	end
 
 	-- Safety net: after a death (or any missed respawn event) a running farm that is not at its area
@@ -4235,7 +4287,7 @@ makeToggleRow(mainPage, 15, "👻", "Invisibility",
 	end
 )
 
-makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Only claims / re-takes Sath's quest. Does not teleport or farm anything.", CONFIG.AUTO_SATH_QUEST, function(val)
+makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
 	CONFIG.AUTO_SATH_QUEST = val
 	pushLog("Auto Sath Quest: " .. (val and "ON" or "OFF"))
 end)
@@ -5241,7 +5293,7 @@ QUEST_API.statDropdownRow, QUEST_API.setStatDropdown = makeSearchDropdownRow(
 )
 
 makeToggleRow(statsPage, 6, "🕊", "Fly To Stat Area",
-	"ON: fly there on a random route (needs flight unlocked). OFF: teleport.",
+	"ON: fly directly there with temporary noclip (needs flight unlocked). OFF: teleport.",
 	CONFIG.FLY_TO_STAT,
 	function(val)
 		CONFIG.FLY_TO_STAT = val
@@ -9544,7 +9596,7 @@ hbConn = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	-- the training tool is only (re-)equipped once the trip has landed, never while flying / selecting an area
-	if statFarmEnabled and (not CONFIG.FLY_TO_STAT or QUEST_API.statReady) then
+	if statFarmEnabled and (not CONFIG.FLY_TO_STAT or QUEST_API.statReady) and not QUEST_API.hoverLock then
 		toolAccum += dt
 		if toolAccum >= 0.65 then
 			toolAccum = 0
@@ -9811,7 +9863,7 @@ end
 --// Background loops, resume & instance registration
 genv.RYU_HUB_GUI = gui
 
--- Auto Sath Quest: ONLY claims / re-takes Sath's quest. It never teleports or farms anything.
+-- Auto Sath Quest (claim part): claims / re-takes Sath's quest. The objective part is below.
 task.spawn(function()
 	while gui.Parent and isCurrent() do
 		if CONFIG.AUTO_SATH_QUEST then
@@ -9826,6 +9878,590 @@ task.spawn(function()
 		else
 			task.wait(0.5)
 		end
+	end
+end)
+
+-- Auto Sath Quest (objective part): reads Sath's quest from the game's quest panel and runs it
+-- BEFORE any other farm. When the quest is done (or Auto Sath Quest is turned off) your own
+-- farm settings are put back. Runs in its own function so it does not use up main-script locals.
+task.spawn(function()
+	-- Sath objectives may be split across multiple TextLabels. The scanner below
+	-- combines text from the same quest panel before classifying it.
+	local STAT_VERBS = { "train", "increase", "reach", "gain", "upgrade", "raise", "farm", "complete", "get", "earn", "obtain" }
+	local NPC_VERBS = { "defeat", "kill", "slay", "beat", "hunt", "fight", "eliminate" }
+	local STAT_WORDS = {
+		{ Key = "BT",  Words = { "body toughness", "toughness" } },
+		{ Key = "FS",  Words = { "fist strength", "fist" } },
+		{ Key = "PSY", Words = { "psychic power", "psychic" } },
+		{ Key = "MS",  Words = { "movement speed", "walk speed", "speed" } },
+		{ Key = "JF",  Words = { "jump force", "jump power", "jump" } },
+	}
+
+	local cache, lastScan, saved = {}, 0, nil
+
+	local function clean(t)
+		return (string.gsub(t, "<[^>]+>", ""))
+	end
+
+	local function hasAny(low, list)
+		for _, w in ipairs(list) do
+			if string.find(low, w, 1, true) then return true end
+		end
+		return false
+	end
+
+	-- "224.5T / 3Qa (7%)" -> 224.5e12, 3e15
+	local function progress(txt)
+		local a, b = string.match(txt, "([%d%.,]+%s*%a*)%s*/%s*([%d%.,]+%s*%a*)")
+		if not a then return nil, nil end
+		return parseShortNumber(a), parseShortNumber(b)
+	end
+
+	local function classify(txt)
+		local low = string.lower(txt)
+		local cur, goal = progress(txt)
+		local done = (cur ~= nil and goal ~= nil and goal > 0 and cur >= goal)
+			or (cur == nil and string.find(low, "complet", 1, true) ~= nil)
+		if hasAny(low, STAT_VERBS) then
+			for _, st in ipairs(STAT_WORDS) do
+				for _, w in ipairs(st.Words) do
+					if string.find(low, w, 1, true) then
+						return { Kind = "stat", Key = st.Key, Text = txt, Done = done }
+					end
+				end
+			end
+		end
+		if hasAny(low, NPC_VERBS) then
+			for _, spot in ipairs(CONFIG.NPC_FARM_SPOTS) do
+				if string.find(low, string.lower(spot.Name), 1, true) then
+					return { Kind = "npc", Key = spot.Name, Text = txt, Done = done }
+				end
+			end
+		end
+		return nil
+	end
+
+	local function shown(d, pg)
+		local o = d
+		while o and o ~= pg do
+			if o:IsA("GuiObject") and not o.Visible then return false end
+			if o:IsA("ScreenGui") and not o.Enabled then return false end
+			o = o.Parent
+		end
+		return true
+	end
+
+	-- Read the game's actual Main Quest panel first. MaxFrame1-5 are ordered
+	-- explicitly because GetChildren() order is not guaranteed by Roblox.
+	local function rescan(pg)
+		lastScan = os.clock()
+		cache = {}
+		local screen = pg:FindFirstChild("ScreenGui")
+		local mainQuest = screen and screen:FindFirstChild("MainQuestFrame")
+		if mainQuest then
+			for i = 1, 5 do
+				local frame = mainQuest:FindFirstChild("MaxFrame" .. i)
+				if frame then
+					local questLbl = frame:FindFirstChild("QuestTxt")
+					local progLbl = frame:FindFirstChild("ProgTxt")
+					if questLbl and progLbl and questLbl:IsA("TextLabel") and progLbl:IsA("TextLabel") then
+						local questName = clean(questLbl.Text or "")
+						local progText = clean(progLbl.Text or "")
+						if questName ~= "" then
+							cache[#cache + 1] = {
+								Lbl = questLbl, ProgressLbl = progLbl, Frame = frame,
+								Sath = true, MainQuest = true, FrameOrder = i,
+								QuestName = questName, ProgressText = progText,
+								CombinedText = questName .. " " .. progText,
+							}
+						end
+					end
+				end
+			end
+		end
+
+		-- Keep the older Sath-panel fallback, but don't re-read MainQuestFrame
+		-- labels as one giant combined card (all five MaxFrames share its ancestor).
+		local groups = {}
+		for _, sg in ipairs(pg:GetChildren()) do
+			if sg ~= gui then
+				for _, d in ipairs(sg:GetDescendants()) do
+					if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and #d.Text < 200 then
+						local isQ, isS, root, inMainQuest = false, false, nil, false
+						local o = d
+						while o and o ~= pg do
+							local n = string.lower(o.Name)
+							if o == mainQuest then inMainQuest = true end
+							if string.find(n, "quest", 1, true) then
+								isQ = true
+								root = root or o
+							end
+							if string.find(n, "sath", 1, true) then isS = true end
+							o = o.Parent
+						end
+						if isQ and not inMainQuest then
+							local entry = { Lbl = d, Sath = isS, Root = root }
+							cache[#cache + 1] = entry
+							if root then
+								local g = groups[root] or { Root = root, Texts = {}, First = d, Sath = false }
+								g.Texts[#g.Texts + 1] = d.Text
+								g.Sath = g.Sath or isS or string.find(string.lower(d.Text), "sath", 1, true) ~= nil
+								groups[root] = g
+							end
+						end
+					end
+				end
+			end
+		end
+		for _, g in pairs(groups) do
+			cache[#cache + 1] = { Lbl = g.First, Sath = g.Sath, Root = g.Root, CombinedText = table.concat(g.Texts, " "), Combined = true }
+		end
+	end
+
+	-- Objective lock: once an objective is being worked on it stays the active one until the quest panel
+	-- reports it finished (or it disappears). Re-ordered rows never make the hub switch stats mid-objective.
+	local activeObjective, activeKey, activeProgress, lastFinished = nil, nil, nil, nil
+
+	-- the quest to work on (the locked one, else the first unfinished one), or a finished one, or nil
+	local function evaluate()
+		local pg = player:FindFirstChild("PlayerGui")
+		if not pg then return nil, 0 end
+		local age = os.clock() - lastScan
+		if (#cache == 0 and age > 10) or age > 25 then rescan(pg) end
+
+		local anyMainQuest, anySath = false, false
+		for _, e in ipairs(cache) do
+			if e.MainQuest and e.Lbl.Parent then anyMainQuest = true end
+			if e.Lbl.Parent and e.Sath then anySath = true end
+		end
+
+		local doneOne = nil
+		local function collect(wantVisible)
+			local list = {}
+			for _, e in ipairs(cache) do
+				local l = e.Lbl
+				local eligible = l.Parent and ((e.MainQuest and wantVisible and shown(e.Frame or l, pg)) or (not e.MainQuest and shown(l, pg) == wantVisible))
+				if eligible and (not anyMainQuest or e.MainQuest) and (anyMainQuest or not anySath or e.Sath) then
+					local combined = e.MainQuest and (e.QuestName .. " " .. (e.ProgressLbl and e.ProgressLbl.Text or e.ProgressText or "")) or clean(e.CombinedText or l.Text)
+					local q = classify(clean(combined))
+					if q then
+						if e.MainQuest then
+							q.Text = e.QuestName
+							q.ProgressText = e.ProgressLbl and e.ProgressLbl.Text or e.ProgressText
+						end
+						if q.Done then doneOne = doneOne or q else list[#list + 1] = q end
+					end
+				end
+			end
+			return list
+		end
+
+		local list = collect(true)
+		if #list == 0 then list = collect(false) end
+		if activeObjective then
+			for _, q in ipairs(list) do
+				if q.Text == activeObjective then return q, #cache end
+			end
+			-- no longer pending in the quest panel: remember it for the log, the next unfinished one is taken below
+			lastFinished = { Text = activeObjective, Key = activeKey, Progress = activeProgress }
+			activeObjective, activeKey, activeProgress = nil, nil, nil
+		end
+		return list[1] or doneOne, #cache
+	end
+
+	-- best stat spot you qualify for (same rule as Auto Best Area)
+	local function needFor(opt)
+		if opt.Category == "BT" then
+			local info = CONFIG.DEATH_TRAIN_SPOTS[opt.SpotName]
+			return info and tonumber(info.AFK) or nil
+		end
+		return parseShortNumber(string.match(opt.SpotName or "", "^(%S+)")) or CONFIG.QUEST_SPOT_TIERS[opt.SpotName]
+	end
+
+	local function bestSpot(cat)
+		local value = tonumber(readPlayerStatValue(cat)) or 0
+		local first, pick, pickNeed = nil, nil, -1
+		for i, opt in ipairs(CONFIG.STAT_OPTIONS) do
+			if opt.Category == cat then
+				first = first or i
+				local need = needFor(opt)
+				if need and need <= value and need > pickNeed then
+					pick, pickNeed = i, need
+				end
+			end
+		end
+		-- Psychic has no configured sub-1M location. Never send a player to
+		-- the 1M PSY area before they actually meet its requirement.
+		if cat == "PSY" and not pick then return nil, value end
+		return pick or first, value
+	end
+
+	-- ===== Psychic requirement handling (Auto Sath Quest) =====
+	local psyTraining, failedSlot, lastPsyActivate, lastPsyWaitLog, lastNoSpotLog = false, nil, 0, 0, 0
+	local SLOT_KEYS = { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" }
+
+	-- the Psychic stat as the game shows it; nil when it cannot be read (never treated as "enough")
+	local function readPsy()
+		local v = QUEST_API.readGuiStat("PSY")
+		if v ~= nil then return tonumber(v) end
+		v = tonumber(readPlayerStatValue("PSY"))
+		if v and v > 0 then return v end
+		return nil
+	end
+
+	-- lowest Psychic area requirement, read from the area list itself (the "1M PSY" area)
+	local function psyGate()
+		local gate = nil
+		for _, opt in ipairs(CONFIG.STAT_OPTIONS) do
+			if opt.Category == "PSY" then
+				local need = needFor(opt)
+				if need and (not gate or need < gate) then gate = need end
+			end
+		end
+		return gate or 1e6
+	end
+
+	-- index of the optional below-1M Psychic spot (CONFIG.PSY_TRAIN_SPOT), nil when not configured
+	local function trainSpotIndex()
+		for i, opt in ipairs(CONFIG.STAT_OPTIONS) do
+			if opt.Category == "PSY" and opt.SpotName == "Sath PSY Train" then return i end
+		end
+		return nil
+	end
+
+	local function heldTools()
+		local char = player.Character
+		local list = {}
+		if char then
+			for _, c in ipairs(char:GetChildren()) do
+				if c:IsA("Tool") then list[#list + 1] = c end
+			end
+		end
+		return list, char
+	end
+
+	local function isPsyTool(tool)
+		return tool ~= nil and string.find(string.lower(tool.Name), string.lower(CONFIG.PSY_TOOL_NAME or "Meditate"), 1, true) ~= nil
+	end
+
+	-- press a hotbar number key (same VirtualInputManager call the flight code uses for its keys)
+	local function pressHotbarKey(slot)
+		local name = SLOT_KEYS[slot]
+		local key = name and Enum.KeyCode[name]
+		if not key then return false end
+		local ok = pcall(function()
+			local vim = game:GetService("VirtualInputManager")
+			vim:SendKeyEvent(true, key, false, game)
+			task.wait(0.06)
+			vim:SendKeyEvent(false, key, false, game)
+		end)
+		if not ok and type(keypress) == "function" and type(keyrelease) == "function" then
+			ok = pcall(function()
+				keypress(0x30 + slot)
+				task.wait(0.06)
+				keyrelease(0x30 + slot)
+			end)
+		end
+		return ok
+	end
+
+	-- Puts the Psychic tool in hand from hotbar slot CONFIG.PSY_HOTBAR_SLOT. Exactly one tool is ever held: a wrong
+	-- tool is put away first, and a slot that does not hold the Psychic tool is never pressed again (falls back to
+	-- the tool name, like Auto Farm Stats does). Returns the tool when it is in hand.
+	local function equipPsyTool()
+		local tools, char = heldTools()
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then return nil end
+		if #tools == 1 and isPsyTool(tools[1]) then return tools[1] end
+		if #tools > 0 then
+			pcall(function() hum:UnequipTools() end)
+			task.wait(0.2)
+		end
+		local slot = tonumber(CONFIG.PSY_HOTBAR_SLOT)
+		if slot and SLOT_KEYS[slot] and slot ~= failedSlot and pressHotbarKey(slot) then
+			local deadline = os.clock() + 1
+			repeat
+				task.wait(0.1)
+				tools = heldTools()
+			until #tools > 0 or os.clock() > deadline
+			if #tools == 1 and isPsyTool(tools[1]) then return tools[1] end
+			failedSlot = slot
+			if #tools > 0 then
+				pushLog(string.format('Sath Quest: hotbar slot %d holds "%s", not %s - using the tool name instead', slot, tools[1].Name, tostring(CONFIG.PSY_TOOL_NAME)))
+				pcall(function() hum:UnequipTools() end)
+				task.wait(0.2)
+			else
+				pushLog(string.format("Sath Quest: hotbar slot %d equipped nothing - using the tool name instead", slot))
+			end
+		end
+		local tool = equipToolByName(CONFIG.PSY_TOOL_NAME)
+		if tool and tool.Parent == player.Character then return tool end
+		return nil
+	end
+
+	local function stopPsyTraining()
+		if not psyTraining then return end
+		psyTraining = false
+		local tools, char = heldTools()
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and #tools > 0 and isPsyTool(tools[1]) then
+			pcall(function() hum:UnequipTools() end)
+		end
+		pushLog("Sath Quest: Psychic training stopped")
+	end
+
+	-- Fly while training Psychic: only when standing on the ground, only when the Fly skill works (a failed takeoff is
+	-- not repeated for 2 minutes), never while a trip is flying, and the takeoff is made with nothing in hand like the trips.
+	local hovering, hoverChecked, hoverBlockedUntil, lastTakeoff = false, false, 0, 0
+	local function ensureHover()
+		if CONFIG.PSY_FLY_TRAIN == false or not QUEST_API.startHover then return end
+		if QUEST_API.flightBusy() or os.clock() < hoverBlockedUntil or os.clock() - lastTakeoff < 20 then return end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 or hum.FloorMaterial == Enum.Material.Air then return end
+		lastTakeoff = os.clock()
+		QUEST_API.hoverLock = true
+		local ok, flew = pcall(function()
+			hum:UnequipTools()
+			task.wait(0.2)
+			return QUEST_API.startHover()
+		end)
+		QUEST_API.hoverLock = false
+		if ok and flew then
+			hovering, hoverChecked = true, false
+			pushLog("Sath Quest: on the ground - flying to train Psychic")
+		else
+			hoverBlockedUntil = os.clock() + 120
+			pushLog("Sath Quest: could not start flying (Fly skill not unlocked?) - training on the ground, trying again in 2 min")
+		end
+	end
+
+	local function landHover()
+		if not hovering then return end
+		hovering = false
+		if QUEST_API.stopHover then pcall(QUEST_API.stopHover) end
+	end
+
+	-- keeps training: Psychic tool in hand (and activated when asked to, as the in-place training did before)
+	local function trainPsychic(activate)
+		ensureHover()
+		local tool = equipPsyTool()
+		psyTraining = true
+		if hovering and not hoverChecked and tool then
+			-- equipping the tool must not have switched the flight off; if it did, never fly for Psychic again
+			hoverChecked = true
+			task.wait(0.5)
+			if not QUEST_API.isFlying() then
+				hovering = false
+				hoverBlockedUntil = math.huge
+				pushLog("Sath Quest: flight stopped when the tool was equipped - Psychic training stays on the ground")
+			end
+		end
+		if activate and tool and os.clock() - lastPsyActivate >= 1 then
+			lastPsyActivate = os.clock()
+			pcall(function() tool:Activate() end)
+		end
+	end
+
+	-- Moves Auto Farm Stats to an area with its own flight (QUEST_API.selectStat -> flyToStat -> runTrip).
+	-- A trip that is already under way is never redirected or restarted; moving up inside the stat that is
+	-- already being trained must be seen twice in a row (same protection as Auto Best Area).
+	local pendingIdx = nil
+	local function moveToStat(idx, beforeDepart)
+		local nxt = idx and CONFIG.STAT_OPTIONS[idx]
+		if not nxt then return end
+		if statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady then return end
+		if idx ~= selectedStatIndex then
+			local cur = CONFIG.STAT_OPTIONS[selectedStatIndex]
+			if statFarmEnabled and cur and cur.Category == nxt.Category and pendingIdx ~= idx then
+				pendingIdx = idx
+				return
+			end
+			pendingIdx = nil
+			if beforeDepart then beforeDepart() end
+			QUEST_API.selectStat(idx)
+		elseif not statFarmEnabled then
+			pendingIdx = nil
+			if beforeDepart then beforeDepart() end
+		else
+			pendingIdx = nil
+		end
+		if not statFarmEnabled then QUEST_API.setStatFarm(true) end
+	end
+
+	local function applyQuest(q)
+		if q.Kind == "npc" then
+			stopPsyTraining()
+			landHover()
+			if statFarmEnabled then QUEST_API.setStatFarm(false) end
+			CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+			QUEST_API.selectNpc(q.Key)
+			if not npcFarmEnabled then QUEST_API.setNpcFarm(true) end
+		elseif q.Key == "MS" or q.Key == "JF" then
+			stopPsyTraining()
+			landHover()
+			if statFarmEnabled then QUEST_API.setStatFarm(false) end
+			if npcFarmEnabled then QUEST_API.setNpcFarm(false) end
+			CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = (q.Key == "MS"), (q.Key == "JF")
+		elseif q.Key == "PSY" then
+			if npcFarmEnabled then QUEST_API.setNpcFarm(false) end
+			CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+			local value, gate = readPsy(), psyGate()
+			if value ~= nil and value >= gate then
+				-- Requirement met (real stat value): stop grinding, put the tool away, fly to the best Psychic
+				-- area you qualify for and keep training there (Auto Farm Stats flight + tool handling).
+				local idx = bestSpot("PSY")
+				moveToStat(idx, function()
+					stopPsyTraining()
+					hovering = false -- the trip carries on with the flight that is already on, and lands at the area
+				end)
+				if idx and idx == selectedStatIndex and statFarmEnabled then
+					psyTraining = false
+					if QUEST_API.statReady then landHover() end
+				end
+				return
+			end
+			-- Below the requirement (or the stat cannot be read): never go to the 1M area.
+			local spot = trainSpotIndex()
+			if spot then
+				moveToStat(spot) -- same flight as Auto Farm Stats; its landing code equips the tool
+				if statFarmEnabled and selectedStatIndex == spot and QUEST_API.statReady then
+					trainPsychic(false) -- hotbar tool; Auto Farm Stats keeps it equipped as well
+				end
+			else
+				if statFarmEnabled then QUEST_API.setStatFarm(false) end
+				trainPsychic(true) -- no grind spot configured: train where you stand
+				if os.clock() - lastNoSpotLog >= 120 then
+					lastNoSpotLog = os.clock()
+					pushLog("Sath Quest: no below-1M Psychic spot set (CONFIG.PSY_TRAIN_SPOT) - training in place")
+				end
+			end
+			if os.clock() - lastPsyWaitLog >= 30 then
+				lastPsyWaitLog = os.clock()
+				pushLog("Psychic " .. (value and formatShortNumber(value) or "?") .. " / " .. formatShortNumber(gate) .. ": training with " .. tostring(CONFIG.PSY_TOOL_NAME) .. "; staying out of the 1M area")
+			end
+		else
+			stopPsyTraining()
+			landHover()
+			if npcFarmEnabled then QUEST_API.setNpcFarm(false) end
+			CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+			moveToStat((bestSpot(q.Key)))
+		end
+	end
+
+	local function restore()
+		stopPsyTraining()
+		landHover()
+		activeObjective, activeKey, activeProgress = nil, nil, nil
+		local s = saved
+		saved = nil
+		if not s then return end
+		CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = s.ms, s.jf
+		if statFarmEnabled and not s.stat then QUEST_API.setStatFarm(false) end
+		if npcFarmEnabled and not s.npc then QUEST_API.setNpcFarm(false) end
+		if selectedStatIndex ~= s.statIdx then QUEST_API.selectStat(s.statIdx) end
+		local spot = CONFIG.NPC_FARM_SPOTS[s.npcIdx]
+		if spot and selectedNpcIndex ~= s.npcIdx then QUEST_API.selectNpc(spot.Name) end
+		if s.stat and not statFarmEnabled then QUEST_API.setStatFarm(true) end
+		if s.npc and not npcFarmEnabled then QUEST_API.setNpcFarm(true) end
+	end
+
+	-- status text: replaces the description line of the Auto Sath Quest row while it is working
+	local descLbl, defaultDesc = nil, nil
+	local function setStatus(text)
+		if not (descLbl and descLbl.Parent) then
+			descLbl = nil
+			for _, row in ipairs(mainPage:GetChildren()) do
+				if row:IsA("Frame") then
+					local hit, desc = false, nil
+					for _, d in ipairs(row:GetDescendants()) do
+						if d:IsA("TextLabel") then
+							if d.Text == "Auto Sath Quest" then hit = true
+							elseif d.TextSize == 10 then desc = desc or d end
+						end
+					end
+					if hit and desc then
+						descLbl, defaultDesc = desc, desc.Text
+						break
+					end
+				end
+			end
+		end
+		if descLbl then descLbl.Text = text or defaultDesc end
+	end
+
+	-- debug helper: writes the quest texts the script can see into the Logs page
+	makeActionRow(mainPage, 5, "🔍", "Quest Scan",
+		"Writes the quest texts it can see to the Logs page (to check what Auto Sath Quest reads).",
+		"Scan",
+		function()
+			local pg = player:FindFirstChild("PlayerGui")
+			if not pg then return end
+			rescan(pg)
+			pushLog("Quest Scan: " .. #cache .. " quest text(s) found")
+			for i, e in ipairs(cache) do
+				if i > 12 then break end
+				pushLog(string.format("Quest Scan: %s%s [%s]", e.Sath and "(Sath) " or "", clean(e.CombinedText or e.Lbl.Text) .. (e.ProgressText and (" | " .. e.ProgressText) or ""), shown(e.Frame or e.Lbl, pg) and "visible" or "hidden"))
+			end
+		end
+	)
+
+	task.wait(3)
+	local lastText, lastWarn = nil, 0
+	while gui.Parent and isCurrent() do
+		local ready = QUEST_API.setStatFarm and QUEST_API.setNpcFarm and QUEST_API.selectNpc and QUEST_API.selectStat
+		if CONFIG.AUTO_SATH_QUEST and ready then
+			local ok, q, n = pcall(evaluate)
+			if lastFinished then
+				-- logged from the quest panel's own progress, together with the real stat value
+				local f = lastFinished
+				lastFinished = nil
+				local actual = f.Key and tonumber(readPlayerStatValue(f.Key))
+				pushLog("Sath Quest: objective no longer pending: " .. tostring(f.Text)
+					.. (f.Progress and (" [" .. f.Progress .. "]") or "")
+					.. ((actual and actual > 0) and (" | " .. f.Key .. " now " .. formatShortNumber(actual)) or ""))
+			end
+			if ok and type(q) == "table" and not q.Done then
+				if not saved then
+					saved = {
+						stat = statFarmEnabled, npc = npcFarmEnabled,
+						statIdx = selectedStatIndex, npcIdx = selectedNpcIndex,
+						ms = CONFIG.AUTO_FARM_MS, jf = CONFIG.AUTO_FARM_JF,
+					}
+				end
+				if q.Text ~= lastText then
+					lastText = q.Text
+					pushLog("Sath Quest: " .. q.Text .. (q.ProgressText and (" [" .. q.ProgressText .. "]") or ""))
+				end
+				if not activeObjective then
+					activeObjective, activeKey = q.Text, q.Key
+				end
+				activeProgress = q.ProgressText
+				local okA, err = pcall(applyQuest, q)
+				if not okA then pushLog("Sath Quest error: " .. tostring(err)) end
+				setStatus("Working on: " .. q.Text .. (q.ProgressText and (" • " .. q.ProgressText) or ""))
+			else
+				if saved then
+					pcall(restore)
+					pushLog("Sath Quest: finished, back to your farm")
+				end
+				lastText = nil
+				setStatus(nil)
+				if ok and (n or 0) == 0 and os.clock() - lastWarn > 90 then
+					lastWarn = os.clock()
+					pushLog("Sath Quest: no quest text found yet (open the quest panel once, then use Quest Scan)")
+				elseif ok and (n or 0) > 0 and not q and os.clock() - lastWarn > 45 then
+					lastWarn = os.clock()
+					pushLog("Sath Quest: quest UI found, but its objective text did not match a supported stat/NPC target. Use Quest Scan and check the exact objective wording.")
+				end
+			end
+		elseif saved then
+			pcall(restore)
+			lastText = nil
+			setStatus(nil)
+		end
+		-- check the Psychic stat more often while it is being trained, so 1M is noticed quickly
+		task.wait(psyTraining and 1.5 or 4)
 	end
 end)
 
