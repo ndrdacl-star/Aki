@@ -596,7 +596,7 @@ local function runKeyGate()
 		end
 		runAction(function()
 			setStatus("Verifying your key...")
-			local code, data, err = post("/verify", HttpService:JSONEncode({ key = key }))
+			local code, data, err = post("/verify", HttpService:JSONEncode({ key = key, userId = player.UserId })
 			if not alive() then return end
 			if err then
 				setStatus(err .. " If the key is now refused, get a new one.", COLOR_ERROR)
