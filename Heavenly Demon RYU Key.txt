@@ -383,6 +383,17 @@ local function runKeyGate()
 
 	local keyBox = textBox(76, 38, "RYU-XXXX-XXXX-XXXX")
 
+	-- The last accepted key is remembered on this device (one file per account)
+	local KEY_FILE = "RYU_Hub_Key_" .. tostring(player.UserId) .. ".txt"
+	local function readSavedKey()
+		local ok, saved = pcall(function()
+			if isfile(KEY_FILE) then return readfile(KEY_FILE) end
+			return nil
+		end)
+		if ok and type(saved) == "string" and saved ~= "" then return saved end
+		return nil
+	end
+
 	local function button(text, xScale, xOffset, color)
 		local btn = make("TextButton", {
 			Position = UDim2.new(xScale, xOffset, 0, 126),
@@ -427,7 +438,7 @@ local function runKeyGate()
 	}, track)
 	corner(bar, 2)
 
-	label("Keys work once and last up to 24 hours.", 280, 16, 9, C.sub, Enum.Font.Gotham)
+	label("Free keys work once and last 24 hours. Permanent keys never expire.", 280, 16, 9, C.sub, Enum.Font.Gotham)
 
 	local closeBtn = make("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
@@ -583,6 +594,8 @@ local function runKeyGate()
 		end)
 	end
 
+	local usingSaved = false
+
 	local function verifyKey()
 		if busy or verified then return end
 		local key = (string.gsub(keyBox.Text, "%s+", ""))
@@ -594,6 +607,8 @@ local function runKeyGate()
 			setStatus("Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.", COLOR_ERROR)
 			return
 		end
+		local fromSaved = usingSaved
+		usingSaved = false
 		runAction(function()
 			setStatus("Verifying your key...")
 			local code, data, err = post("/verify", HttpService:JSONEncode({ key = key, userId = player.UserId }))
@@ -603,10 +618,19 @@ local function runKeyGate()
 				return
 			end
 			if not isSuccess(code, data) then
+				-- forget a saved key only when the server clearly refuses it
+				if fromSaved and code >= 400 and code < 500 and code ~= 429 then
+					pcall(function() delfile(KEY_FILE) end)
+					keyBox.Text = ""
+					setStatus("Your saved key no longer works. Press Get Key or enter another key.", COLOR_ERROR)
+					return
+				end
 				setStatus(failureMessage(code, data, "Key rejected: invalid, expired or already used."), COLOR_ERROR)
 				return
 			end
 			keyBox.Text = ""
+			-- the server checks it again next run, so only permanent keys keep working
+			pcall(function() writefile(KEY_FILE, key) end)
 			setStatus("Key accepted. Loading RYU HUB...", COLOR_OK)
 			verified = true
 		end)
@@ -620,6 +644,14 @@ local function runKeyGate()
 	closeBtn.MouseButton1Click:Connect(function()
 		closed = true
 	end)
+
+	-- A saved key is checked with the server again on every run
+	local savedKey = readSavedKey()
+	if savedKey then
+		keyBox.Text = savedKey
+		usingSaved = true
+		verifyKey()
+	end
 
 	-- Hold the rest of the script here (this yields, so the game and this window stay responsive)
 	while not verified and alive() do
