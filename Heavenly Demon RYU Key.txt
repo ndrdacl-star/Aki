@@ -6286,6 +6286,102 @@ do
 	end)
 end
 
+--// Auto Farm Stats: collapsible sections so the page stays short (tap a title to open / close it)
+do
+	local page = pages["Auto Farm Stats"]
+	local GROUPS = {
+		{ Title = "Weights",        Order = 10, Orders = { [1] = true } },
+		{ Title = "Movement & Fly", Order = 20, Orders = { [4] = true, [5] = true, [6] = true } },
+		{ Title = "Death Training", Order = 30, Orders = { [3] = true } },
+		{ Title = "Estimators",     Order = 40, Orders = { [7] = true, [8] = true, [9] = true } },
+	}
+	-- these rows stay on top, outside the sections
+	local KEEP = { ["Fly To Stat Area"] = 1, ["Auto Best Area"] = 2 }
+
+	local function hasText(row, txt)
+		for _, d in ipairs(row:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Text == txt then return true end
+		end
+		return false
+	end
+
+	local members = {}
+	for gi = 1, #GROUPS do members[gi] = {} end
+	for _, row in ipairs(page:GetChildren()) do
+		if row:IsA("GuiObject") then
+			local kept = false
+			for title, newOrder in pairs(KEEP) do
+				if hasText(row, title) then
+					row.LayoutOrder = newOrder
+					kept = true
+					break
+				end
+			end
+			if not kept then
+				for gi, g in ipairs(GROUPS) do
+					if g.Orders[row.LayoutOrder] then
+						table.insert(members[gi], row)
+						break
+					end
+				end
+			end
+		end
+	end
+
+	for gi, g in ipairs(GROUPS) do
+		if #members[gi] > 0 then
+			local box = makeInstance("Frame", {
+				LayoutOrder = g.Order,
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+			}, page)
+			makeInstance("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 8),
+			}, box)
+
+			local head = makeInstance("TextButton", {
+				LayoutOrder = 0,
+				Size = UDim2.new(1, 0, 0, 34),
+				BackgroundColor3 = C.card,
+				BackgroundTransparency = 0.25,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = "▸  " .. g.Title,
+				TextColor3 = C.text,
+				TextSize = 12,
+				Font = Enum.Font.GothamBold,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, box)
+			round(head, 12)
+			border(head)
+			makeInstance("UIPadding", { PaddingLeft = UDim.new(0, 14) }, head)
+
+			local body = makeInstance("Frame", {
+				LayoutOrder = 1,
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Visible = false,
+			}, box)
+			makeInstance("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 8),
+			}, body)
+
+			for _, row in ipairs(members[gi]) do
+				row.Parent = body
+			end
+
+			head.MouseButton1Click:Connect(function()
+				body.Visible = not body.Visible
+				head.Text = (body.Visible and "▾  " or "▸  ") .. g.Title
+			end)
+		end
+	end
+end
+
 --// 5b. SHOP PAGE (demon shard packs). Open buttons are display-only until the pack-open remote is added (see openPack)
 do
 (function()
@@ -8232,6 +8328,7 @@ do
 end
 
 -- Nearby-player server hopping: one radius slider and a friend-exclusion toggle.
+do -- scope: frees local slots (Lua limit is 200)
 local hopCard = makeInstance("Frame", {
 	LayoutOrder = 0,
 	Size = UDim2.new(1, 0, 0, 138),
@@ -8346,6 +8443,7 @@ local hopEnabledRow = makeToggleRow(
 		CONFIG.AUTO_HOP_ENABLED = value
 	end
 )
+end -- scope: frees local slots (Lua limit is 200)
 
 -- Auto Server Hop: when a (non-friend) player gets within the radius, move to a DIFFERENT public server.
 do
@@ -8728,6 +8826,7 @@ makeToggleRow(
 	end
 )
 
+do -- scope: frees local slots (Lua limit is 200)
 local fakeRow = makeInstance("Frame", {
 	LayoutOrder = 5,
 	Size = UDim2.new(1, 0, 0, 86),
@@ -8981,6 +9080,7 @@ local _, setSpectateRow = makeToggleRow(
 	end
 )
 setSpectateToggle = setSpectateRow
+end -- scope: frees local slots (Lua limit is 200)
 
 local miniRow = makeInstance("Frame", {
 	LayoutOrder = 8,
@@ -9755,3 +9855,4 @@ if pendingResume then
 		returnToSpot(info)
 	end)
 end
+
