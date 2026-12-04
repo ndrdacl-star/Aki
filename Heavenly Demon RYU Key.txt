@@ -80,7 +80,7 @@ local CONFIG = {
 	BT_WEIGHT_NUMBER      = 1,     -- 1..4, sent with BTWeight_Request
 	GRIND_WEIGHT          = "None", -- weight to grind with: "None", "Leg", "Fist" or "BT"
 	WEIGHT_GRIND          = false,
-	FIST_WEIGHT_NUMBER    = 1,     -- 1..2, sent with FistWeight_Request
+	FIST_WEIGHT_NUMBER    = 1,     -- 1..7, sent with FistWeight_Request
 	AUTO_HOP_COUNT_ENABLED = false, -- hop when the server has this many players
 	HOP_IF_PLAYERS        = 25,
 	AUTO_REJOIN           = false,  -- rejoin by itself when kicked / disconnected
@@ -3444,7 +3444,7 @@ local function loadConfig()
 		CONFIG.GRIND_WEIGHT = data.GRIND_WEIGHT
 	end
 	CONFIG.WEIGHT_GRIND = bool("WEIGHT_GRIND", CONFIG.WEIGHT_GRIND)
-	CONFIG.FIST_WEIGHT_NUMBER = math.floor(num("FIST_WEIGHT_NUMBER", 1, 2, CONFIG.FIST_WEIGHT_NUMBER))
+	CONFIG.FIST_WEIGHT_NUMBER = math.floor(num("FIST_WEIGHT_NUMBER", 1, 7, CONFIG.FIST_WEIGHT_NUMBER))
 	CONFIG.BG_TRANSPARENCY = num("BG_TRANSPARENCY", 0, 1, CONFIG.BG_TRANSPARENCY)
 	CONFIG.FLY_SPEED_PERCENT = num("FLY_SPEED_PERCENT", 0.3, 3, CONFIG.FLY_SPEED_PERCENT)
 	CONFIG.AUTO_HOP_COUNT_ENABLED = bool("AUTO_HOP_COUNT_ENABLED", CONFIG.AUTO_HOP_COUNT_ENABLED)
@@ -5898,7 +5898,7 @@ do
 
 	local weights = {
 		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵" },
-		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 2, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2" },
+		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2" },
 		BT   = { Label = "BT Weight",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight" },
 	}
 	local startedFor = nil -- character the weight was last requested on
