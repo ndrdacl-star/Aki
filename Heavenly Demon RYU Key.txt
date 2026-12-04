@@ -1,5 +1,5 @@
 --// =====================================================================
---// AKI Hub - Separated Stat Estimator (FS/BT/PSY) + Token Estimator
+--// RYU Hub - Auto Training / Quest Recovery / Stat & Token Estimators
 --// =====================================================================
 
 local Players = game:GetService("Players")
@@ -31,6 +31,8 @@ local CONFIG = {
 	AUTO_RESPAWN          = false,
 	RETURN_ON_RESPAWN     = true,
 	AUTO_SATH_QUEST       = false,
+	AUTO_QUEST_IDLE_RECOVERY = true, -- re-claim and re-apply a stat quest if its stat stops increasing
+	AUTO_QUEST_IDLE_SECONDS  = 30,   -- no stat gain for this long before recovery
 	MAIN_TRAIN            = "FS",  -- FS, BT, PSY, MS or JF
 	AUTO_TRAIN            = false,
 	STEADY_CAMERA         = true,
@@ -401,7 +403,7 @@ local function runKeyGate()
 		return box
 	end
 
-	local keyBox = textBox(76, 38, "RYU-XXXX-XXXX-XXXX")
+	local keyBox = textBox(76, 38, "RYU-APAC-AUG8-END4")
 
 	-- The last accepted key is remembered on this device (one file per account)
 	local KEY_FILE = "RYU_Hub_Key_" .. tostring(player.UserId) .. ".txt"
@@ -3346,6 +3348,8 @@ local function collectConfig()
 		AUTO_RESPAWN = CONFIG.AUTO_RESPAWN,
 		RETURN_ON_RESPAWN = CONFIG.RETURN_ON_RESPAWN,
 		AUTO_SATH_QUEST = CONFIG.AUTO_SATH_QUEST,
+		AUTO_QUEST_IDLE_RECOVERY = CONFIG.AUTO_QUEST_IDLE_RECOVERY,
+		AUTO_QUEST_IDLE_SECONDS = CONFIG.AUTO_QUEST_IDLE_SECONDS,
 		MAIN_TRAIN = CONFIG.MAIN_TRAIN,
 		AUTO_TRAIN = CONFIG.AUTO_TRAIN,
 		STEADY_CAMERA = CONFIG.STEADY_CAMERA,
@@ -3455,6 +3459,11 @@ local function loadConfig()
 	CONFIG.AUTO_RESPAWN = bool("AUTO_RESPAWN", CONFIG.AUTO_RESPAWN)
 	CONFIG.RETURN_ON_RESPAWN = bool("RETURN_ON_RESPAWN", CONFIG.RETURN_ON_RESPAWN)
 	CONFIG.AUTO_SATH_QUEST = bool("AUTO_SATH_QUEST", CONFIG.AUTO_SATH_QUEST)
+	CONFIG.AUTO_QUEST_IDLE_RECOVERY = bool("AUTO_QUEST_IDLE_RECOVERY", CONFIG.AUTO_QUEST_IDLE_RECOVERY)
+	do
+		local t = tonumber(data.AUTO_QUEST_IDLE_SECONDS)
+		if t then CONFIG.AUTO_QUEST_IDLE_SECONDS = math.clamp(math.floor(t + 0.5), 10, 300) end
+	end
 	CONFIG.AUTO_TRAIN = bool("AUTO_TRAIN", CONFIG.AUTO_TRAIN)
 	CONFIG.STEADY_CAMERA = bool("STEADY_CAMERA", CONFIG.STEADY_CAMERA)
 	CONFIG.FLY_TO_STAT = bool("FLY_TO_STAT", CONFIG.FLY_TO_STAT)
@@ -3582,6 +3591,16 @@ player.OnTeleport:Connect(function(state)
 	end
 	if CONFIG.AUTO_SAVE_ENABLED then
 		saveConfig(false)
+	end
+end)
+
+-- A failed teleport must not leave the queue latch stuck ON; the next hop can queue again.
+TeleportService.TeleportInitFailed:Connect(function()
+	autoExecQueued = false
+	if CONFIG.AUTO_EXECUTE_ENABLED then
+		task.delay(1, function()
+			if isCurrent() and CONFIG.AUTO_EXECUTE_ENABLED then tryQueueAutoExecute() end
+		end)
 	end
 end)
 
@@ -4267,7 +4286,7 @@ end
 
 local RESPAWN_DESC = "Respawns you after death (also presses the game's Respawn button / remote if it has one)."
 local RETURN_DESC = "Teleports back to where you were before dying and re-equips your grinding tool."
-local AUTOEXEC_DESC = "Re-runs this script after server hops. Needs AUTO_EXECUTE_URL or the script saved as RYU_Hub.lua."
+local AUTOEXEC_DESC = "Queues a restart for the next server hop. Set AUTO_EXECUTE_URL to a raw script URL or save this exact file as RYU_Hub.lua in the executor workspace; queue_on_teleport support is required."
 
 --// 2. MAIN PAGE
 local mainPage = pages["Main"]
@@ -4290,6 +4309,11 @@ makeToggleRow(mainPage, 15, "👻", "Invisibility",
 makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
 	CONFIG.AUTO_SATH_QUEST = val
 	pushLog("Auto Sath Quest: " .. (val and "ON" or "OFF"))
+end)
+
+makeToggleRow(mainPage, 8, "⟳", "Auto Quest Idle Recovery", "If FS / BT / PSY / MS / JF stops gaining while Auto Sath Quest is active, re-claims Sath's quest and reapplies the correct farm action.", CONFIG.AUTO_QUEST_IDLE_RECOVERY, function(val)
+	CONFIG.AUTO_QUEST_IDLE_RECOVERY = val
+	pushLog("Auto Quest Idle Recovery: " .. (val and "ON" or "OFF"))
 end)
 
 makeActionRow(
@@ -8690,31 +8714,80 @@ do
 		end
 	)
 
-	-- Auto Rejoin when kicked / disconnected
+	-- Auto Rejoin when kicked / disconnected.
+	-- One worker owns retries; all failure signals merely wake/start that worker.
 	do
 		local GuiService = game:GetService("GuiService")
 		local rejoining = false
-		local function rejoin()
-			if rejoining or not CONFIG.AUTO_REJOIN or hopping then return end
+		local retryRequested = false
+		local retryReason = "connection lost"
+		local retryDelays = { 3, 6, 12, 20, 30 }
+
+		local function requestRejoin(reason)
+			if not isCurrent() or not CONFIG.AUTO_REJOIN then return end
+			-- Don't fight an intentional server hop. The hop handler clears its latch on failure.
+			if hopping then return end
+			retryReason = tostring(reason or "connection lost")
+			retryRequested = true
+			if rejoining then return end
 			rejoining = true
-			pushLog("Auto Rejoin: connection lost, rejoining")
 			task.spawn(function()
-				while CONFIG.AUTO_REJOIN do
-					if CONFIG.AUTO_EXECUTE_ENABLED then pcall(tryQueueAutoExecute) end
-					pcall(function() TeleportService:Teleport(game.PlaceId, player) end)
-					task.wait(5)
+				local attempt = 0
+				while isCurrent() and CONFIG.AUTO_REJOIN do
+					if hopping then
+						task.wait(2)
+					else
+						retryRequested = false
+						attempt += 1
+						if CONFIG.AUTO_EXECUTE_ENABLED then pcall(tryQueueAutoExecute) end
+						pushLog("Auto Rejoin: attempt " .. tostring(attempt) .. " (" .. retryReason .. ")")
+						local ok, err = pcall(function()
+							TeleportService:Teleport(game.PlaceId, player)
+						end)
+						if not ok then
+							pushLog("Auto Rejoin request failed: " .. tostring(err))
+						end
+						-- A successful call only means the request was accepted, not that the
+						-- teleport completed. Keep retrying unless the client actually leaves.
+						local delaySeconds = retryDelays[math.min(attempt, #retryDelays)]
+						local elapsed = 0
+						while elapsed < delaySeconds and isCurrent() and CONFIG.AUTO_REJOIN and not retryRequested do
+							task.wait(1)
+							elapsed += 1
+						end
+					end
 				end
 				rejoining = false
 			end)
 		end
-		GuiService.ErrorMessageChanged:Connect(function(msg)
-			if isCurrent() and type(msg) == "string" and msg ~= "" then rejoin() end
+
+		-- Roblox reports asynchronous teleport failures here, even when Teleport() itself
+		-- returned successfully. Filter to this LocalPlayer to avoid unrelated events.
+		TeleportService.TeleportInitFailed:Connect(function(failedPlayer, result, message)
+			if failedPlayer == player and isCurrent() and CONFIG.AUTO_REJOIN then
+				requestRejoin("teleport init failed: " .. tostring(message or result))
+			end
 		end)
+
+		-- Also catch a teleport that enters the Failed state without a useful error dialog.
+		player.OnTeleport:Connect(function(state, placeId)
+			if isCurrent() and CONFIG.AUTO_REJOIN and state == Enum.TeleportState.Failed then
+				requestRejoin("teleport state failed" .. (placeId and (" (place " .. tostring(placeId) .. ")") or ""))
+			end
+		end)
+
+		GuiService.ErrorMessageChanged:Connect(function(msg)
+			if isCurrent() and CONFIG.AUTO_REJOIN and type(msg) == "string" and msg ~= "" then
+				requestRejoin("disconnect/error screen")
+			end
+		end)
+
 		makeToggleRow(settingsPage, 23, "🔁", "Auto Rejoin when kicked",
-			"Joins the game again by itself when you get kicked or disconnected.",
+			"Retries the current game after disconnects and failed teleport attempts. Retries back off to 30 seconds.",
 			CONFIG.AUTO_REJOIN,
 			function(val)
 				CONFIG.AUTO_REJOIN = val
+				if not val then retryRequested = false end
 				pushLog("Auto Rejoin: " .. (val and "ON" or "OFF"))
 			end
 		)
@@ -10408,6 +10481,20 @@ task.spawn(function()
 
 	task.wait(3)
 	local lastText, lastWarn = nil, 0
+	local watchedQuestKey, watchedQuestText = nil, nil
+	local watchedStatValue, lastStatProgressAt, lastQuestRecoveryAt = nil, os.clock(), 0
+	local QUEST_STAT_KEYS = { FS = true, BT = true, PSY = true, MS = true, JF = true }
+	local function recoverIdleQuest(q)
+		-- Re-claim Sath's quest first, then re-apply the objective's farm selection.
+		local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+		if remote and remote:IsA("RemoteEvent") then
+			pcall(function() remote:FireServer({ "QuestTalkStart" }) end)
+			task.wait(0.25)
+			pcall(function() remote:FireServer({ "QuestTalkEnd", "Sath" }) end)
+		end
+		local okApply, applyErr = pcall(applyQuest, q)
+		if not okApply then pushLog("Auto Quest recovery error: " .. tostring(applyErr)) end
+	end
 	while gui.Parent and isCurrent() do
 		local ready = QUEST_API.setStatFarm and QUEST_API.setNpcFarm and QUEST_API.selectNpc and QUEST_API.selectStat
 		if CONFIG.AUTO_SATH_QUEST and ready then
@@ -10439,6 +10526,33 @@ task.spawn(function()
 				activeProgress = q.ProgressText
 				local okA, err = pcall(applyQuest, q)
 				if not okA then pushLog("Sath Quest error: " .. tostring(err)) end
+
+				-- Watch real stat values, not just the quest panel text. This catches a farm that
+				-- still appears enabled but has stopped producing gains (FS/BT/PSY/MS/JF).
+				if QUEST_STAT_KEYS[q.Key] then
+					local now = os.clock()
+					local currentValue = tonumber(readPlayerStatValue(q.Key))
+					if watchedQuestKey ~= q.Key or watchedQuestText ~= q.Text then
+						watchedQuestKey, watchedQuestText = q.Key, q.Text
+						watchedStatValue, lastStatProgressAt = currentValue, now
+					elseif currentValue ~= nil then
+						if watchedStatValue == nil or currentValue > watchedStatValue then
+							watchedStatValue, lastStatProgressAt = currentValue, now
+						end
+					end
+					local idleLimit = math.clamp(tonumber(CONFIG.AUTO_QUEST_IDLE_SECONDS) or 30, 10, 300)
+					if CONFIG.AUTO_QUEST_IDLE_RECOVERY and currentValue ~= nil
+						and (now - lastStatProgressAt) >= idleLimit
+						and (now - lastQuestRecoveryAt) >= idleLimit then
+						lastQuestRecoveryAt = now
+						lastStatProgressAt = now
+						pushLog("Auto Quest: no " .. q.Key .. " gain for " .. tostring(idleLimit) .. "s; re-claiming quest and restarting farm")
+						recoverIdleQuest(q)
+					end
+				else
+					watchedQuestKey, watchedQuestText, watchedStatValue = nil, nil, nil
+					lastStatProgressAt = os.clock()
+				end
 				setStatus("Working on: " .. q.Text .. (q.ProgressText and (" • " .. q.ProgressText) or ""))
 			else
 				if saved then
@@ -10446,6 +10560,8 @@ task.spawn(function()
 					pushLog("Sath Quest: finished, back to your farm")
 				end
 				lastText = nil
+				watchedQuestKey, watchedQuestText, watchedStatValue = nil, nil, nil
+				lastStatProgressAt = os.clock()
 				setStatus(nil)
 				if ok and (n or 0) == 0 and os.clock() - lastWarn > 90 then
 					lastWarn = os.clock()
