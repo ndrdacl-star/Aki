@@ -9855,4 +9855,3 @@ if pendingResume then
 		returnToSpot(info)
 	end)
 end
-
