@@ -1,6 +1,6 @@
 
 export async function onRequestPost({ request, env }) {
-    return new Response("Admin API disabled", { status: 503 });
+   
   // Require Cloudflare Access protection.
   if (!request.headers.get("Cf-Access-Jwt-Assertion")) {
     return new Response("Unauthorized", { status: 401 });
