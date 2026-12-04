@@ -1,13 +1,144 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Demonic Sect Admin</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonic Sect Admin</title>
+<style>
+  :root { --bg:#0e0b14; --card:#17121f; --line:#2c2340; --fg:#ece6f5; --sub:#9a8fb0; --acc:#8b5cf6; --ok:#4ade80; --bad:#f87171; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--sub); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--sub); margin-bottom:4px; }
+  input { width:100%; padding:10px 12px; background:#0e0b14; color:var(--fg); border:1px solid var(--line); border-radius:8px; font:inherit; }
+  input:focus { outline:2px solid var(--acc); border-color:transparent; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .row > div { flex:1 1 180px; }
+  button { padding:10px 14px; border:0; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; color:#fff; background:var(--acc); }
+  button.ok { background:#16a34a; } button.bad { background:#dc2626; } button.ghost { background:#2c2340; }
+  button:disabled { opacity:.5; cursor:default; }
+  #msg { min-height:22px; margin-top:12px; font-size:14px; }
+  .good { color:var(--ok); } .err { color:var(--bad); }
+  .tablewrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--sub); font-weight:600; }
+  .pill { padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; }
+  .pill.active { background:#14532d; color:var(--ok); } .pill.blocked { background:#7f1d1d; color:var(--bad); }
+</style>
 </head>
 <body>
+<main>
   <h1>Demonic Sect Admin Dashboard</h1>
-  <p>Dashboard deployment successful.</p>
-  <p>Admin controls are being configured.</p>
+  <p class="sub">Activate or block Roblox UserIds. Unlisted UserIds can verify keys normally; blocked ones are refused.</p>
+
+  <section class="card">
+    <label for="adminKey">Admin key</label>
+    <input id="adminKey" type="password" autocomplete="off" placeholder="Your ADMIN_KEY secret">
+    <div class="row">
+      <div><label for="userId">Roblox UserId</label><input id="userId" inputmode="numeric" placeholder="e.g. 1234567890"></div>
+      <div><label for="note">Note (optional)</label><input id="note" maxlength="100" placeholder="Reason / who"></div>
+    </div>
+    <div class="row">
+      <button class="ok" data-status="active">Activate</button>
+      <button class="bad" data-status="blocked">Block</button>
+      <button class="ghost" data-status="remove">Remove entry</button>
+    </div>
+    <div id="msg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-top:0;justify-content:space-between;align-items:center">
+      <strong>Listed UserIds</strong>
+      <button class="ghost" id="refresh">Refresh</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>UserId</th><th>Status</th><th>Note</th><th>Updated</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="4">Enter your admin key and press Refresh.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const msg = $("msg");
+
+  function say(text, ok) {
+    msg.textContent = text;
+    msg.className = ok ? "good" : "err";
+  }
+
+  async function api(path, options) {
+    const key = $("adminKey").value.trim();
+    if (!key) throw new Error("Enter your admin key first.");
+    const res = await fetch(path, Object.assign({}, options, {
+      headers: Object.assign({ "Authorization": "Bearer " + key, "Content-Type": "application/json" }, (options || {}).headers)
+    }));
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok || !data || !data.success) {
+      throw new Error((data && data.error) || ("Request failed (HTTP " + res.status + ")"));
+    }
+    return data;
+  }
+
+  async function refresh() {
+    const data = await api("/admin/list");
+    const tbody = $("rows");
+    tbody.textContent = "";
+    if (!data.users.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4; td.textContent = "No entries yet.";
+      tr.appendChild(td); tbody.appendChild(tr);
+      return;
+    }
+    data.users.forEach(function (u) {
+      const tr = document.createElement("tr");
+      const cells = [u.userId, null, u.note || "", u.updated ? new Date(u.updated).toLocaleString() : ""];
+      cells.forEach(function (value, i) {
+        const td = document.createElement("td");
+        if (i === 1) {
+          const pill = document.createElement("span");
+          pill.className = "pill " + (u.status === "blocked" ? "blocked" : "active");
+          pill.textContent = u.status;
+          td.appendChild(pill);
+        } else {
+          td.textContent = value;
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.querySelectorAll("button[data-status]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const userId = $("userId").value.trim();
+      if (!/^[0-9]{1,15}$/.test(userId)) { say("UserId must be digits only.", false); return; }
+      btn.disabled = true;
+      try {
+        const data = await api("/admin/set", {
+          method: "POST",
+          body: JSON.stringify({ userId: userId, status: btn.dataset.status, note: $("note").value.trim() })
+        });
+        say("UserId " + data.userId + ": " + data.status + ".", true);
+        await refresh();
+      } catch (e) { say(e.message, false); }
+      btn.disabled = false;
+    });
+  });
+
+  $("refresh").addEventListener("click", async function () {
+    try { await refresh(); say("List updated.", true); } catch (e) { say(e.message, false); }
+  });
+})();
+</script>
 </body>
 </html>
