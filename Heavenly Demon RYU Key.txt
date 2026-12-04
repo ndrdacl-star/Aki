@@ -568,7 +568,7 @@ local function runKeyGate()
 				return
 			end
 			local url = data.pasteUrl
-			if type(url) ~= "string" or not (string.match(url, "^https://pastebin%.com/[%w/]+$") or string.match(url, "^https://work%.ink/[%w/_%-]+$")) then
+			if type(url) ~= "string" or not string.match(url, "^https://pastebin%.com/[%w/]+$") then
 				setStatus("The key server did not return a valid Pastebin link.", COLOR_ERROR)
 				return
 			end
