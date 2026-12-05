@@ -12636,3 +12636,11 @@ if pendingResume then
 		returnToSpot(info)
 	end)
 end
+
+-- Start in the compact draggable bubble; tapping it opens the full dashboard.
+-- AFK monitor/overlay visibility is managed independently and remains unchanged.
+task.defer(function()
+	if isCurrent() and gui.Parent and win.Parent and win.Visible then
+		minimizeWindowSmooth()
+	end
+end)
