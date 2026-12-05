@@ -9971,6 +9971,9 @@ resetFakeBtn.MouseButton1Click:Connect(function()
 	watchCharacterForNameSync(player.Character)
 	pushLog("Fake Name reset")
 end)
+end -- isolate Fake Username UI locals to stay below Luau register limit
+
+do -- Copy Character and Spectate controls use a separate local scope
 
 local function getServerPlayerOptions()
 	local list = {}
