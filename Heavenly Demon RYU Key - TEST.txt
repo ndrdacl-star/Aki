@@ -4596,6 +4596,207 @@ local function buildMainOverview()
 end
 buildMainOverview()
 
+--// AFK MODE SHELL (Stage 1: overlay, monitor window and return toggle)
+do
+	genv.RYU_HUB_AFK_STATE = {
+		enabled = false,
+		modes = { NPC = false, STATS = false, QUESTS = false },
+		autoProgression = false,
+	}
+	local afkState = genv.RYU_HUB_AFK_STATE
+
+	-- Keep the AFK controls above the black overlay and the normal game UI.
+	gui.DisplayOrder = 10000
+
+	local afkOverlay = makeInstance("Frame", {
+		Name = "AFKBlackOverlay",
+		Position = UDim2.fromScale(0,  0),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		Visible = false,
+		Active = true,
+		ZIndex = 9000,
+	}, gui)
+
+	local afkPanel = makeInstance("Frame", {
+		Name = "AFKMonitor",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(340, 330),
+		BackgroundColor3 = Color3.fromRGB(13, 13, 16),
+		BorderSizePixel = 0,
+		Visible = false,
+		Active = true,
+		ZIndex = 9010,
+	}, gui)
+	round(afkPanel, 16)
+	border(afkPanel, C.accent, 1.5, 0.08)
+
+	local afkScale = makeInstance("UIScale", { Scale = 1 }, afkPanel)
+	local function fitAfkPanel()
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		afkScale.Scale = math.clamp(math.min((viewport.X - 24) / 340, (viewport.Y - 24) / 330), 0.58, 1)
+	end
+	fitAfkPanel()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitAfkPanel)
+	end
+
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 12),
+		Size = UDim2.new(1, -28, 0, 24),
+		BackgroundTransparency = 1,
+		Text = "RYU HUB  /  AFK CONTROL CENTER",
+		TextColor3 = C.accent,
+		TextSize = 13,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 9011,
+	}, afkPanel)
+
+	local afkRunStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 40),
+		Size = UDim2.new(1, -28, 0, 20),
+		BackgroundTransparency = 1,
+		Text = "AFK MODE ACTIVE  •  FARMING INTEGRATION PENDING",
+		TextColor3 = Color3.fromRGB(220, 190, 120),
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 9011,
+	}, afkPanel)
+
+	makeInstance("Frame", {
+		Position = UDim2.fromOffset(14, 66),
+		Size = UDim2.new(1, -28, 0, 1),
+		BackgroundColor3 = C.stroke,
+		BorderSizePixel = 0,
+		ZIndex = 9011,
+	}, afkPanel)
+
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 76),
+		Size = UDim2.new(1, -28, 0, 18),
+		BackgroundTransparency = 1,
+		Text = "SELECT FARMING GOALS",
+		TextColor3 = C.text,
+		TextSize = 10,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 9011,
+	}, afkPanel)
+
+	local afkModeStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 226),
+		Size = UDim2.new(1, -28, 0, 48),
+		BackgroundColor3 = Color3.fromRGB(25, 25, 29),
+		BackgroundTransparency = 0.05,
+		Text = "Choose the activities you want included.\nSelections are saved here; automation is wired in the next stage.",
+		TextColor3 = C.sub,
+		TextSize = 9,
+		Font = Enum.Font.Gotham,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 9011,
+	}, afkPanel)
+	round(afkModeStatus, 8)
+
+	local function refreshAfkModes()
+		local selected = {}
+		if afkState.modes.NPC then table.insert(selected, "NPC") end
+		if afkState.modes.STATS then table.insert(selected, "STATS") end
+		if afkState.modes.QUESTS then table.insert(selected, "MAIN QUESTS") end
+		if afkState.autoProgression then table.insert(selected, "AUTO PROGRESSION") end
+		afkModeStatus.Text = #selected > 0
+			and ("SELECTED: " .. table.concat(selected, "  •  ") .. "\nAutomation connection is the next implementation stage.")
+			or "No farming goals selected yet."
+	end
+
+	local function makeAfkModeButton(label, key, order, isProgression)
+		local button = makeInstance("TextButton", {
+			Position = UDim2.fromOffset(14, 102 + ((order - 1) * 29)),
+			Size = UDim2.new(1, -28, 0, 24),
+			BackgroundColor3 = Color3.fromRGB(35, 27, 31),
+			AutoButtonColor = false,
+			Text = label .. "  •  OFF",
+			TextColor3 = C.text,
+			TextSize = 10,
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 9012,
+		}, afkPanel)
+		round(button, 6)
+		border(button, C.stroke, 1, 0.35)
+		button.MouseButton1Click:Connect(function()
+			if isProgression then
+				afkState.autoProgression = not afkState.autoProgression
+				button.Text = label .. (afkState.autoProgression and "  •  ON" or "  •  OFF")
+				button.BackgroundColor3 = afkState.autoProgression and C.pillOn or Color3.fromRGB(35, 27, 31)
+			else
+				afkState.modes[key] = not afkState.modes[key]
+				button.Text = label .. (afkState.modes[key] and "  •  ON" or "  •  OFF")
+				button.BackgroundColor3 = afkState.modes[key] and C.pillOn or Color3.fromRGB(35, 27, 31)
+			end
+			refreshAfkModes()
+		end)
+	end
+
+	makeAfkModeButton("NPC FARMING", "NPC", 1, false)
+	makeAfkModeButton("STATS FARMING", "STATS", 2, false)
+	makeAfkModeButton("MAIN QUESTS", "QUESTS", 3, false)
+	makeAfkModeButton("AUTO PROGRESSION", "AUTO", 4, true)
+
+	local afkToggle = makeInstance("TextButton", {
+		Name = "AFKReturnToggle",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12),
+		Size = UDim2.fromOffset(164, 34),
+		BackgroundColor3 = Color3.fromRGB(45, 18, 24),
+		AutoButtonColor = false,
+		Text = "AFK MODE  •  ON",
+		TextColor3 = Color3.new(1, 1, 1),
+		TextSize = 11,
+		Font = Enum.Font.GothamBlack,
+		Visible = false,
+		ZIndex = 9020,
+	}, gui)
+	round(afkToggle, 9)
+	border(afkToggle, C.accent, 1.4, 0.05)
+
+	local function setAfkMode(enabled)
+		afkState.enabled = enabled == true
+		afkOverlay.Visible = afkState.enabled
+		afkPanel.Visible = afkState.enabled
+		afkToggle.Visible = afkState.enabled
+		win.Visible = not afkState.enabled
+		if afkState.enabled then
+			afkToggle.Text = "AFK MODE  •  ON"
+			afkRunStatus.Text = "AFK MODE ACTIVE  •  MONITOR VISIBLE"
+			pushLog("AFK Mode enabled")
+		else
+			afkRunStatus.Text = "AFK MODE INACTIVE"
+			pushLog("AFK Mode disabled; main UI restored")
+		end
+	end
+
+	afkToggle.MouseButton1Click:Connect(function()
+		setAfkMode(false)
+	end)
+
+	-- Expose the single transition function for the next AFK implementation stages.
+	afkState.setEnabled = setAfkMode
+	afkState.refresh = refreshAfkModes
+
+	makeToggleRow(pages["Dashboard"], 4, "🌙", "AFK Auto Progression",
+		"Hides the main UI and opens the black-screen AFK monitor. Farming automation will be connected in the next stages.",
+		false, function(enabled)
+			setAfkMode(enabled)
+		end)
+end
+
 --// Shared Auto Execute Setter
 local autoExecSetters = {}
 local function setAutoExecuteState(val, fromSync)
