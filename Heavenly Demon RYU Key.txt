@@ -6457,6 +6457,7 @@ do
 
 	task.spawn(function()
 		local cycleIndex = 0
+		local pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
 		local cycleOrder = { "Leg", "Fist", "BT" }
 		while true do
 			local char = player.Character
@@ -6487,36 +6488,26 @@ do
 
 				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
 					if w.Tool and tool and not held then
-						-- Humanoid:EquipTool handles the one-tool handoff itself. Avoid
-						-- UnequipTools here: clearing the hand first creates an extra gap
-						-- and can race the next equip when Fist and BT alternate quickly.
-						local equipped = false
-						for attempt = 1, 3 do
-							if player.Character ~= char or hum.Health <= 0 then break end
-							local backpack = player:FindFirstChild("Backpack")
-							local currentTool = char:FindFirstChild(w.Tool)
-								or (backpack and backpack:FindFirstChild(w.Tool))
-							if currentTool and currentTool:IsA("Tool") then
-								pcall(function() hum:EquipTool(currentTool) end)
-								local equipDeadline = os.clock() + 1.25
-								repeat
-									task.wait(0.04)
-								until currentTool.Parent == char or os.clock() >= equipDeadline or player.Character ~= char
-								if currentTool.Parent == char then
-									tool = currentTool
-									equipped = true
-									break
-								end
-							end
-							if not equipped and attempt < 3 then task.wait(0.08 * attempt) end
+						-- Fire the equip request immediately and let Roblox complete the
+						-- handoff asynchronously. Keep this weight selected while pending,
+						-- rather than toggling back and forth during the equip transition.
+						if pendingEquipKey ~= key or pendingEquipTool ~= tool then
+							pendingEquipKey, pendingEquipTool, pendingEquipAt = key, tool, os.clock()
+							pcall(function() hum:EquipTool(tool) end)
+						elseif os.clock() - pendingEquipAt >= 0.75 then
+							pendingEquipAt = os.clock()
+							pcall(function() hum:EquipTool(tool) end)
 						end
-						if not equipped then
-							pushLog(w.Label .. " equip retry needed")
+						if tool.Parent == char then
+							pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
 						end
 					end
 
 					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
 					if remote and (not w.Tool or (tool and tool.Parent == char)) then
+						if pendingEquipKey == key then
+							pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+						end
 						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
 						local previous = requestedFor[key]
 						if not previous or previous.Character ~= char or previous.Number ~= n then
@@ -6563,6 +6554,10 @@ do
 						else
 							task.wait(0.65)
 						end
+					else
+						-- Yield briefly without advancing the rotation while the tool moves.
+						if pendingEquipKey == key then cycleIndex = cycleIndex - 1 end
+						task.wait(0.03)
 					end
 				else
 					task.wait(0.25)
