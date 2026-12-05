@@ -4875,6 +4875,21 @@ do
 		round(repResults, 7)
 		local repIndex = 1
 		afkState.autoKillEnabled = afkState.autoKillEnabled == true
+		afkState.setReputationTarget = function(target)
+			local index = table.find(repTargets, target)
+			if index then
+				repIndex = index
+				afkState.reputationTarget = target
+				afkState.lastReputationSeenAt = os.clock()
+				repButton.Text = "REPUTATION TRACKER  •  " .. target
+				repButton.BackgroundColor3 = index == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
+			end
+		end
+		afkState.setAutoKillEnabled = function(enabled)
+			afkState.autoKillEnabled = enabled == true
+			autoKillButton.Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF")
+			autoKillButton.BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31)
+		end
 		local autoKillButton = makeInstance("TextButton", {
 			Name = "AFKReputationAutoKill", Position = UDim2.fromOffset(14, 378),
 			Size = UDim2.new(1, -28, 0, 26),
@@ -4886,17 +4901,12 @@ do
 		round(autoKillButton, 7)
 		border(autoKillButton, C.stroke, 1, 0.35)
 		autoKillButton.MouseButton1Click:Connect(function()
-			afkState.autoKillEnabled = not afkState.autoKillEnabled
-			autoKillButton.Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF")
-			autoKillButton.BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31)
+			afkState.setAutoKillEnabled(not afkState.autoKillEnabled)
 			pushLog("Reputation Sphere Auto Kill: " .. (afkState.autoKillEnabled and "ON" or "OFF"))
 		end)
 		repButton.MouseButton1Click:Connect(function()
 			repIndex = repIndex % #repTargets + 1
-			afkState.reputationTarget = repTargets[repIndex]
-			afkState.lastReputationSeenAt = os.clock()
-			repButton.Text = "REPUTATION TRACKER  •  " .. repTargets[repIndex]
-			repButton.BackgroundColor3 = repIndex == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
+			afkState.setReputationTarget(repTargets[repIndex])
 		end)
 		local function readPlayerReputation(targetPlayer)
 			-- SPTS reputation is signed: positive = Hero, negative = Villain, zero = Innocent.
@@ -4988,7 +4998,7 @@ do
 			local ATTACK_RANGE, APPROACH_RANGE = 12, 5000
 			while gui.Parent and isCurrent() do
 				local wanted = afkState.reputationTarget
-				if afkState.enabled and afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
+				if afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
 					local char = player.Character
 					local hum = char and char:FindFirstChildOfClass("Humanoid")
 					local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -5330,6 +5340,23 @@ local AUTOEXEC_DESC = "Queues a restart for the next server hop. Set AUTO_EXECUT
 
 --// 2. MAIN PAGE
 local mainPage = pages["Dashboard"]
+-- Reputation targeting and Sphere Auto Kill are also available from the normal UI (AFK mode is not required).
+local reputationSideVillain = afkState.reputationTarget == "VILLAIN"
+makeToggleRow(mainPage, 4, "⚖", "Target Villain Reputation",
+	"OFF = HERO target; ON = VILLAIN target. Select the reputation side before enabling Sphere Auto Kill.",
+	reputationSideVillain, function(value)
+		reputationSideVillain = value == true
+		if afkState.setReputationTarget then
+			afkState.setReputationTarget(reputationSideVillain and "VILLAIN" or "HERO")
+		end
+		pushLog("Reputation target: " .. (reputationSideVillain and "VILLAIN" or "HERO"))
+	end)
+makeToggleRow(mainPage, 5, "🎯", "Sphere Auto Kill",
+	"Approaches the selected Hero/Villain target and uses Sphere Punch. Works with the normal UI; AFK mode is optional.",
+	afkState.autoKillEnabled == true, function(value)
+		if afkState.setAutoKillEnabled then afkState.setAutoKillEnabled(value) else afkState.autoKillEnabled = value == true end
+		pushLog("Reputation Sphere Auto Kill: " .. (value and "ON" or "OFF"))
+	end)
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
 local _, setMainAutoExec = makeToggleRow(mainPage, 3, "⚡", "Auto Execute", AUTOEXEC_DESC, CONFIG.AUTO_EXECUTE_ENABLED, function(val)
