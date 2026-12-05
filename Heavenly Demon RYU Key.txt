@@ -3844,91 +3844,91 @@ if UI_ICONS.demon then
 	}, ryuIcon)
 end
 
--- Anime demon eyes layered over the bubble whirlpool; the eyelids blink open and shut.
+-- Sharp, angled anime demon eyes over the minimized bubble.
 do
 	local eyes = makeInstance("Frame", {
 		Name = "BubbleDemonEyes",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.9, 0.48),
+		Size = UDim2.fromScale(0.92, 0.42),
 		BackgroundTransparency = 1,
 		ZIndex = 410,
 	}, ryuIcon)
 	local lids = {}
 	for i = 1, 2 do
-		local x = i == 1 and 0.27 or 0.73
 		local eye = makeInstance("Frame", {
 			Name = "DemonEye" .. i,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(x, 0.5),
-			Size = UDim2.fromScale(0.43, 0.24),
-			BackgroundColor3 = Color3.fromRGB(24, 0, 7),
-			BorderSizePixel = 0,
-			Rotation = i == 1 and -9 or 9,
+			Position = UDim2.fromScale(i == 1 and 0.27 or 0.73, 0.5),
+			Size = UDim2.fromScale(0.46, 0.62),
+			BackgroundTransparency = 1,
 			ZIndex = 411,
 		}, eyes)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, eye)
-		local outline = makeInstance("UIStroke", {
-			Color = Color3.fromRGB(255, 35, 62),
-			Thickness = 1.5,
-			Transparency = 0.05,
-		}, eye)
-		local iris = makeInstance("Frame", {
+		local upperColor = Color3.fromRGB(255, 48, 72)
+		local lowerColor = Color3.fromRGB(135, 12, 34)
+		for side = 1, 2 do
+			makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(side == 1 and 0.28 or 0.72, 0.34),
+				Size = UDim2.fromScale(0.58, 0.075),
+				Rotation = (side == 1 and -1 or 1) * (i == 1 and 22 or -22),
+				BackgroundColor3 = upperColor,
+				BackgroundTransparency = 0,
+				BorderSizePixel = 0,
+				ZIndex = 414,
+			}, eye)
+		end
+		makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.55),
-			Size = UDim2.fromScale(0.13, 0.92),
-			BackgroundColor3 = Color3.fromRGB(255, 18, 55),
+			Position = UDim2.fromScale(0.5, 0.70),
+			Size = UDim2.fromScale(0.60, 0.035),
+			Rotation = i == 1 and 5 or -5,
+			BackgroundColor3 = lowerColor,
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 			ZIndex = 412,
 		}, eye)
+		local iris = makeInstance("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.51),
+			Size = UDim2.fromScale(0.075, 0.48),
+			BackgroundColor3 = Color3.fromRGB(255, 18, 52),
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			ZIndex = 413,
+		}, eye)
 		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, iris)
-		makeInstance("UIGradient", {
-			Rotation = 90,
-			Color = ColorSequence.new(Color3.fromRGB(255, 105, 120), Color3.fromRGB(95, 0, 20)),
-		}, iris)
 		local pupil = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.24, 0.96),
+			Size = UDim2.fromScale(0.30, 0.92),
 			BackgroundColor3 = Color3.fromRGB(8, 0, 3),
 			BorderSizePixel = 0,
-			ZIndex = 413,
+			ZIndex = 415,
 		}, iris)
 		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, pupil)
-		makeInstance("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.32, 0.25),
-			Size = UDim2.fromScale(0.10, 0.12),
-			BackgroundColor3 = Color3.fromRGB(255, 190, 195),
-			BorderSizePixel = 0,
-			ZIndex = 414,
-		}, iris)
 		local lid = makeInstance("Frame", {
 			Name = "BlinkLid" .. i,
-			AnchorPoint = Vector2.new(0, 0),
-			Position = UDim2.fromScale(0, 0),
-			Size = UDim2.fromScale(1, 0.02),
-			BackgroundColor3 = Color3.fromRGB(55, 0, 15),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0.12),
+			Size = UDim2.fromScale(0.92, 0.015),
+			BackgroundColor3 = Color3.fromRGB(20, 0, 7),
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
-			ZIndex = 415,
+			ZIndex = 416,
 		}, eye)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, lid)
 		lids[i] = lid
 	end
 	task.spawn(function()
 		while eyes.Parent do
-			task.wait(math.random(18, 35) / 10)
+			task.wait(math.random(20, 38) / 10)
 			if not eyes.Parent then break end
 			for _, lid in ipairs(lids) do
-				tween(lid, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-					Size = UDim2.fromScale(1, 1),
-				})
+				tween(lid, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(0.92, 0.78) })
 			end
-			task.wait(0.16)
+			task.wait(0.15)
 			for _, lid in ipairs(lids) do
-				tween(lid, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-					Size = UDim2.fromScale(1, 0.02),
-				})
+				tween(lid, TweenInfo.new(0.20, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(0.92, 0.015) })
 			end
 		end
 	end)
@@ -4074,73 +4074,95 @@ do
 		ZIndex = 1,
 	}, win)
 
-	-- Faint anime demon eyes watching from the crimson vortex background.
-	local backgroundEyes = makeInstance("Frame", {
-		Name = "BackgroundDemonEyes",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.25),
-		Size = UDim2.fromScale(0.56, 0.24),
-		BackgroundTransparency = 1,
-		ZIndex = 1,
-	}, vortex)
-	local backgroundLids = {}
-	for i = 1, 2 do
-		local eye = makeInstance("Frame", {
+		-- Subtle sharp anime demon eyes watching from the crimson vortex.
+	do
+		local eyes = makeInstance("Frame", {
+			Name = "BackgroundDemonEyes",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(i == 1 and 0.27 or 0.73, 0.5),
-			Size = UDim2.fromScale(0.43, 0.20),
-			BackgroundColor3 = Color3.fromRGB(30, 0, 8),
-			BackgroundTransparency = 0.18,
-			BorderSizePixel = 0,
-			Rotation = i == 1 and -8 or 8,
+			Position = UDim2.fromScale(0.5, 0.25),
+			Size = UDim2.fromScale(0.92, 0.42),
+			BackgroundTransparency = 1,
 			ZIndex = 1,
-		}, backgroundEyes)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, eye)
-		makeInstance("UIStroke", { Color = Color3.fromRGB(255, 35, 65), Thickness = 2, Transparency = 0.35 }, eye)
-		local iris = makeInstance("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.55),
-			Size = UDim2.fromScale(0.12, 0.94),
-			BackgroundColor3 = Color3.fromRGB(235, 8, 42),
-			BorderSizePixel = 0,
-			ZIndex = 1,
-		}, eye)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, iris)
-		local pupil = makeInstance("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.22, 0.96),
-			BackgroundColor3 = Color3.fromRGB(5, 0, 3),
-			BorderSizePixel = 0,
-			ZIndex = 1,
-		}, iris)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, pupil)
-		local lid = makeInstance("Frame", {
-			AnchorPoint = Vector2.new(0, 0),
-			Position = UDim2.fromScale(0, 0),
-			Size = UDim2.fromScale(1, 0.12),
-			BackgroundColor3 = Color3.fromRGB(20, 1, 8),
-			BackgroundTransparency = 0.1,
-			BorderSizePixel = 0,
-			ZIndex = 2,
-		}, eye)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, lid)
-		backgroundLids[i] = lid
-	end
-	task.spawn(function()
-		while backgroundEyes.Parent do
-			task.wait(math.random(28, 48) / 10)
-			if not backgroundEyes.Parent then break end
-			for _, lid in ipairs(backgroundLids) do
-				tween(lid, TweenInfo.new(0.16, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(1, 1) })
+		}, vortex)
+		local lids = {}
+		for i = 1, 2 do
+			local eye = makeInstance("Frame", {
+				Name = "DemonEye" .. i,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(i == 1 and 0.27 or 0.73, 0.5),
+				Size = UDim2.fromScale(0.46, 0.62),
+				BackgroundTransparency = 1,
+				ZIndex = 1,
+			}, eyes)
+			local upperColor = Color3.fromRGB(185, 20, 45)
+			local lowerColor = Color3.fromRGB(105, 8, 25)
+			for side = 1, 2 do
+				makeInstance("Frame", {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(side == 1 and 0.28 or 0.72, 0.34),
+					Size = UDim2.fromScale(0.58, 0.075),
+					Rotation = (side == 1 and -1 or 1) * (i == 1 and 22 or -22),
+					BackgroundColor3 = upperColor,
+					BackgroundTransparency = 0.2,
+					BorderSizePixel = 0,
+					ZIndex = 2,
+				}, eye)
 			end
-			task.wait(0.18)
-			for _, lid in ipairs(backgroundLids) do
-				tween(lid, TweenInfo.new(0.24, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(1, 0.12) })
-			end
+			makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.70),
+				Size = UDim2.fromScale(0.60, 0.035),
+				Rotation = i == 1 and 5 or -5,
+				BackgroundColor3 = lowerColor,
+				BackgroundTransparency = 0.28,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+			}, eye)
+			local iris = makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.51),
+				Size = UDim2.fromScale(0.075, 0.48),
+				BackgroundColor3 = Color3.fromRGB(255, 18, 52),
+				BackgroundTransparency = 0.12,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+			}, eye)
+			makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, iris)
+			local pupil = makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.30, 0.92),
+				BackgroundColor3 = Color3.fromRGB(8, 0, 3),
+				BorderSizePixel = 0,
+				ZIndex = 3,
+			}, iris)
+			makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, pupil)
+			local lid = makeInstance("Frame", {
+				Name = "BlinkLid" .. i,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0.12),
+				Size = UDim2.fromScale(0.92, 0.015),
+				BackgroundColor3 = Color3.fromRGB(20, 0, 7),
+				BackgroundTransparency = 0.08,
+				BorderSizePixel = 0,
+				ZIndex = 4,
+			}, eye)
+			lids[i] = lid
 		end
-	end)
-
+		task.spawn(function()
+			while eyes.Parent do
+				task.wait(math.random(28, 48) / 10)
+				if not eyes.Parent then break end
+				for _, lid in ipairs(lids) do
+					tween(lid, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(0.92, 0.78) })
+				end
+				task.wait(0.15)
+				for _, lid in ipairs(lids) do
+					tween(lid, TweenInfo.new(0.20, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(0.92, 0.015) })
+				end
+			end
+		end)
+	end
 	local wash = makeInstance("UIGradient", {
 		Rotation = 0,
 		Color = ColorSequence.new({
