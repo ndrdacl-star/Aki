@@ -3886,8 +3886,8 @@ local win = makeInstance("Frame", {
 round(win, 22)
 local windowStroke = border(win, C.accentSoft, 2.2, 0.05)
 do
-	-- Soft rotating ash-silver edge inspired by the WORST loader.
-	local edgeGradient = makeInstance("UIGradient", {
+	-- Static crimson edge; the rotating border effect is removed.
+	makeInstance("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(70, 18, 27)),
 			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(150, 35, 48)),
@@ -3896,12 +3896,6 @@ do
 			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(70, 18, 27)),
 		}),
 	}, windowStroke)
-	task.spawn(function()
-		while win.Parent do
-			tween(edgeGradient, TweenInfo.new(5, Enum.EasingStyle.Linear), { Rotation = edgeGradient.Rotation + 360 })
-			task.wait(5)
-		end
-	end)
 
 	-- Small, low-cost rising ash particles; kept behind the controls.
 	task.spawn(function()
