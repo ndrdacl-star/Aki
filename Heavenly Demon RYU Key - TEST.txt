@@ -1029,10 +1029,17 @@ local function readPlayerStatValue(statKey)
 		if pg then
 			for _, obj in ipairs(pg:GetDescendants()) do
 				if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Text ~= "" and #obj.Text < 80
-					and string.find(string.lower(obj.Text), "shard", 1, true) and not obj:IsDescendantOf(gui) then
-					local valueText = string.match(obj.Text, ":%s*([%d%.,]+%s*%a*)") or obj.Text
-					local value = parseShortNumber(valueText) or extractNumberFromText(valueText)
-					if value ~= nil then return value end
+					and string.find(string.lower(obj.Text), "shard", 1, true) then
+					local ancestor, inHub = obj, false
+					while ancestor and ancestor ~= pg do
+						if ancestor.Name == "RYUHubUI" then inHub = true break end
+						ancestor = ancestor.Parent
+					end
+					if not inHub then
+						local valueText = string.match(obj.Text, ":%s*([%d%.,]+%s*%a*)") or obj.Text
+						local value = parseShortNumber(valueText) or extractNumberFromText(valueText)
+						if value ~= nil then return value end
+					end
 				end
 			end
 		end
