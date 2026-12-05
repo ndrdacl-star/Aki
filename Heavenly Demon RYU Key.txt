@@ -721,6 +721,13 @@ local DT = {
 
 -- Hooks other parts of the script use to drive the NPC farm (filled in when the NPC page is built)
 local QUEST_API = {}
+local stopAllRequested = false
+local stopAllFarming
+local farmToggleSetters = {}
+local function setFarmToggle(name, value)
+	local setter = farmToggleSetters[name]
+	if setter then pcall(setter, value, false) end
+end
 
 local statGoalMode = CONFIG.STAT_GOAL_MODE
 local statGoalTargetText = CONFIG.STAT_GOAL_TARGET_TEXT
@@ -4306,9 +4313,15 @@ makeToggleRow(mainPage, 15, "👻", "Invisibility",
 	end
 )
 
-makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
+local _, setAutoSathQuest = makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
 	CONFIG.AUTO_SATH_QUEST = val
+	if val then stopAllRequested = false end
 	pushLog("Auto Sath Quest: " .. (val and "ON" or "OFF"))
+end)
+farmToggleSetters.AUTO_SATH_QUEST = setAutoSathQuest
+
+makeActionRow(mainPage, 5, "■", "Stop All", "Stops active stat, NPC, quest, weight and other farming automation.", "STOP", function()
+	if stopAllFarming then stopAllFarming() end
 end)
 
 makeToggleRow(mainPage, 8, "⟳", "Auto Quest Idle Recovery", "If FS / BT / PSY / MS / JF stops gaining while Auto Sath Quest is active, re-claims Sath's quest and reapplies the correct farm action.", CONFIG.AUTO_QUEST_IDLE_RECOVERY, function(val)
@@ -5116,7 +5129,7 @@ QUEST_API.npcDropdownRow, QUEST_API.setNpcDropdown = makeSearchDropdownRow(
 	end
 )
 
-makeToggleRow(
+local _, setBringNpc = makeToggleRow(
 	farmPage,
 	3,
 	"🧲",
@@ -5129,6 +5142,7 @@ makeToggleRow(
 		pushLog("Auto Bring NPC: " .. (val and "ON" or "OFF"))
 	end
 )
+farmToggleSetters.BRING_NPC = setBringNpc
 
 makeToggleRow(
 	farmPage,
@@ -5143,7 +5157,7 @@ makeToggleRow(
 	end
 )
 
-makeToggleRow(
+local _, setSpherePunch = makeToggleRow(
 	farmPage,
 	5,
 	"✦",
@@ -5155,6 +5169,7 @@ makeToggleRow(
 		pushLog("Sphere Punch: " .. (val and "ON" or "OFF"))
 	end
 )
+farmToggleSetters.SPHERE_PUNCH = setSpherePunch
 
 makeToggleRow(
 	farmPage,
@@ -5432,7 +5447,7 @@ do
 	end)
 end
 
-makeToggleRow(statsPage, 4, "»", "Auto Farm Movement Speed",
+local _, setFarmMS = makeToggleRow(statsPage, 4, "»", "Auto Farm Movement Speed",
 	"Farms Movement Speed while idle.",
 	CONFIG.AUTO_FARM_MS,
 	function(val)
@@ -5440,8 +5455,9 @@ makeToggleRow(statsPage, 4, "»", "Auto Farm Movement Speed",
 		pushLog("Auto Farm Movement Speed: " .. (val and "ON" or "OFF"))
 	end
 )
+farmToggleSetters.FARM_MS = setFarmMS
 
-makeToggleRow(statsPage, 5, "↑", "Auto Farm Jump Force",
+local _, setFarmJF = makeToggleRow(statsPage, 5, "↑", "Auto Farm Jump Force",
 	"Farms Jump Force while idle.",
 	CONFIG.AUTO_FARM_JF,
 	function(val)
@@ -5449,6 +5465,7 @@ makeToggleRow(statsPage, 5, "↑", "Auto Farm Jump Force",
 		pushLog("Auto Farm Jump Force: " .. (val and "ON" or "OFF"))
 	end
 )
+farmToggleSetters.FARM_JF = setFarmJF
 
 --// A. STAT GAIN & TIME ESTIMATOR (FS, BT, PSY, MS, JF)
 local STAT_EST_MODES = {
@@ -5906,7 +5923,7 @@ QUEST_API.selectStat = function(idx)
 	pushLog("Stat Target -> " .. opt.Name)
 end
 
-makeToggleRow(statsPage, 10, "⬆", "Auto Best Area",
+local _, setAutoBestArea = makeToggleRow(statsPage, 10, "⬆", "Auto Best Area",
 	"While Auto Farm Stats is ON, moves you to a better area of the same stat once you reach it.",
 	CONFIG.AUTO_BEST_AREA,
 	function(val)
@@ -5914,6 +5931,7 @@ makeToggleRow(statsPage, 10, "⬆", "Auto Best Area",
 		pushLog("Auto Best Area: " .. (val and "ON" or "OFF"))
 	end
 )
+farmToggleSetters.AUTO_BEST_AREA = setAutoBestArea
 
 task.spawn(function()
 	-- strength needed for an area; BT uses the "never die" value so AFK training stays safe
@@ -6031,7 +6049,7 @@ do
 		)
 	end
 
-	makeToggleRow(holder, 5, "▲", "Grind With Weight",
+	local _, setWeightGrind = makeToggleRow(holder, 5, "▲", "Grind With Weight",
 		"Keeps the weight picked in Grind With active, with or without Auto Farm Stats.",
 		CONFIG.WEIGHT_GRIND,
 		function(val)
@@ -6041,6 +6059,7 @@ do
 			pushLog("Grind With Weight: " .. (val and "ON" or "OFF"))
 		end
 	)
+	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
 	task.spawn(function()
 		while true do
@@ -10341,6 +10360,7 @@ task.spawn(function()
 	-- already being trained must be seen twice in a row (same protection as Auto Best Area).
 	local pendingIdx = nil
 	local function moveToStat(idx, beforeDepart)
+		if stopAllRequested or not CONFIG.AUTO_SATH_QUEST then return end
 		local nxt = idx and CONFIG.STAT_OPTIONS[idx]
 		if not nxt then return end
 		if statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady then return end
@@ -10363,6 +10383,7 @@ task.spawn(function()
 	end
 
 	local function applyQuest(q)
+		if stopAllRequested or not CONFIG.AUTO_SATH_QUEST then return end
 		if q.Kind == "npc" then
 			stopPsyTraining()
 			landHover()
@@ -10428,6 +10449,10 @@ task.spawn(function()
 		activeObjective, activeKey, activeProgress = nil, nil, nil
 		local s = saved
 		saved = nil
+		if stopAllRequested then
+			CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+			return
+		end
 		if not s then return end
 		CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = s.ms, s.jf
 		if statFarmEnabled and not s.stat then QUEST_API.setStatFarm(false) end
@@ -10596,6 +10621,31 @@ task.spawn(function()
 		end
 	end
 end)
+
+-- Stop every active farming mode without restoring Auto Sath Quest's previous farm.
+stopAllFarming = function()
+	stopAllRequested = true
+	CONFIG.AUTO_SATH_QUEST = false
+	setFarmToggle("AUTO_SATH_QUEST", false)
+
+	if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, false) end
+	if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, false) end
+	if DT.setEnabled then pcall(DT.setEnabled, false, true) end
+
+	CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+	CONFIG.AUTO_BEST_AREA = false
+	CONFIG.WEIGHT_GRIND = false
+	setFarmToggle("FARM_MS", false)
+	setFarmToggle("FARM_JF", false)
+	setFarmToggle("AUTO_BEST_AREA", false)
+	setFarmToggle("WEIGHT_GRIND", false)
+	setFarmToggle("BRING_NPC", false)
+	setFarmToggle("SPHERE_PUNCH", false)
+
+	QUEST_API.statReady = false
+	QUEST_API.npcReady = false
+	pushLog("STOP ALL: farming automation stopped")
+end
 
 if pendingResume then
 	local info = pendingResume
