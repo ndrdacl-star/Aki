@@ -12080,7 +12080,7 @@ end
 --// AFK MODE AUTOMATION BRIDGE (Stage 3: configurable goals + shard item loop)
 -- Reuses existing farm controllers and the existing shop pack remote.
 do
-	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", npcTier = nil, lastProgressAdvance = 0, unsafeTier = nil }
+	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", npcTier = nil, lastProgressAdvance = 0, lastProgressQuest = nil, lastSafetyAt = 0, unsafeTier = nil, safetyPaused = false, userNpcIndex = nil }
 	local function applyQuest(on) setFarmToggle("AUTO_SATH_QUEST", on) end
 	local function setNpc(on) if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end end
 	local function setStats(on) if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end end
@@ -12198,7 +12198,12 @@ do
 					elseif mode == "NPC FARMING" then
 						applyQuest(false); setStats(false)
 						if cfg and cfg.npcIndex and CONFIG.NPC_FARM_SPOTS[cfg.npcIndex] then
-							runtime.npcTier = cfg.npcIndex
+							if runtime.userNpcIndex ~= cfg.npcIndex then
+								runtime.userNpcIndex = cfg.npcIndex
+								runtime.npcTier = cfg.npcIndex
+								runtime.unsafeTier, runtime.safetyPaused = nil, false
+							end
+							runtime.npcTier = runtime.npcTier or cfg.npcIndex
 							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name)
 						end
 						setNpc(true); report("AFK ACTIVE  •  NPC FARMING")
@@ -12236,9 +12241,11 @@ do
 					if nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate
 						and statsReadable and statsTotal >= (requirements[nextTier] or math.huge)
 						and os.clock() - runtime.lastProgressAdvance >= 20
-						and runtime.unsafeTier ~= nextTier then
+						and runtime.lastProgressQuest ~= quest.Text
+						and runtime.unsafeTier ~= nextTier and not runtime.safetyPaused then
 						runtime.npcTier = nextTier
 						runtime.lastProgressAdvance = os.clock()
+						runtime.lastProgressQuest = quest.Text
 						QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[nextTier].Name)
 						setNpc(true)
 						pushLog("AFK NPC progression advanced in order -> " .. CONFIG.NPC_FARM_SPOTS[nextTier].Name .. " | TP " .. formatShortNumber(statsTotal))
@@ -12250,7 +12257,10 @@ do
 					end
 					local character = player.Character
 					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-					if humanoid and humanoid.MaxHealth > 0 and humanoid.Health <= humanoid.MaxHealth * 0.65 then
+					if not runtime.safetyPaused and humanoid and humanoid.MaxHealth > 0
+						and humanoid.Health <= humanoid.MaxHealth * 0.65
+						and os.clock() - runtime.lastSafetyAt >= 15 then
+						runtime.lastSafetyAt = os.clock()
 						local failedTier = runtime.npcTier or cfg.npcIndex or 1
 						runtime.unsafeTier = failedTier
 						if failedTier > 1 then
@@ -12259,6 +12269,7 @@ do
 							setNpc(true)
 							report("SAFETY FALLBACK  •  " .. CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name .. " (health dropped below 65%)")
 						else
+							runtime.safetyPaused = true
 							setNpc(false)
 							report("NPC FARM PAUSED  •  UNSAFE DAMAGE AT LOWEST TIER")
 						end
@@ -12324,6 +12335,8 @@ do
 					applyQuest(previous.quest == true); setNpc(previous.npc == true); setStats(previous.stats == true)
 					setFarmToggle("FARM_MS", previous.ms == true); setFarmToggle("FARM_JF", previous.jf == true)
 					runtime.active, runtime.previous, runtime.lastMode = false, nil, nil
+					runtime.npcTier, runtime.lastProgressQuest, runtime.unsafeTier = nil, nil, nil
+					runtime.safetyPaused, runtime.userNpcIndex = false, nil
 					pushLog("AFK automation stopped; previous farm settings restored")
 				end
 			end
