@@ -1024,6 +1024,19 @@ end
 local function readPlayerStatValue(statKey)
 	local guiVal = QUEST_API.readGuiStat(statKey)
 	if guiVal then return guiVal end
+	if statKey == "SHARDS" then
+		local pg = player:FindFirstChild("PlayerGui")
+		if pg then
+			for _, obj in ipairs(pg:GetDescendants()) do
+				if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Text ~= "" and #obj.Text < 80
+					and string.find(string.lower(obj.Text), "shard", 1, true) and not obj:IsDescendantOf(gui) then
+					local valueText = string.match(obj.Text, ":%s*([%d%.,]+%s*%a*)") or obj.Text
+					local value = parseShortNumber(valueText) or extractNumberFromText(valueText)
+					if value ~= nil then return value end
+				end
+			end
+		end
+	end
 	local cachedObj = STAT_OBJ_CACHE[statKey]
 	if cachedObj and cachedObj.Parent then
 		local val = parseStatValueObject(cachedObj)
@@ -4874,7 +4887,7 @@ do
 	end
 
 	makeToggleRow(pages["Main"], 4, "🌙", "AFK Auto Progression",
-		"Hides the main UI and opens the black-screen AFK monitor. Farming automation will be connected in the next stages.",
+		"Hides the main UI and opens the black-screen AFK controls. Configure stat, NPC, quest and shard/item goals in AFK Farm Settings.",
 		false, function(enabled)
 			setAfkMode(enabled)
 		end)
