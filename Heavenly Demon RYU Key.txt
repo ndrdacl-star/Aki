@@ -10306,7 +10306,7 @@ local _, _, getSpectateChoice = makeSearchDropdownRow(
 	end
 )
 
-local _, setSpectateRow = makeToggleRow(
+setSpectateToggle = select(2, makeToggleRow(
 	settingsPage,
 	10,
 	"👁",
@@ -10326,7 +10326,6 @@ local _, setSpectateRow = makeToggleRow(
 		end
 	end
 )
-setSpectateToggle = setSpectateRow
 end -- Spectate local scope
 end -- scope: frees local slots (Lua limit is 200)
 
