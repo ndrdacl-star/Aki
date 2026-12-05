@@ -17,7 +17,7 @@
 //   Secret         PASTEBIN_API_DEV_KEY    (only used when WORKINK_LINK is not set)
 //   Secret         WORKINK_LINK            (optional) e.g. https://work.ink/1234/ryu-hub
 //   Secret         WORKINK_LINK_ID         (optional but recommended) numeric id of that link
-const KEY_TTL_SECONDS = 24 * 60 * 60; // an issued key is valid for 24 hours
+const KEY_TTL_SECONDS = 24 * 60 * 60; // key redemption window and access duration are each 24 hours
 const ISSUE_COOLDOWN_SECONDS = 60;    // one /issue per IP per minute (KV minimum TTL is 60)
 const VERIFY_RETRY_SECONDS = 120;
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars, no 0/O/1/I
@@ -93,7 +93,7 @@ async function handleIssue(request, env) {
   const body = new URLSearchParams({
     api_dev_key: env.PASTEBIN_API_DEV_KEY,
     api_option: "paste",
-    api_paste_code: `Your RYU HUB key:\n\n${key}\n\nPaste it into the key window. It is single-use and expires in 24 hours.`,
+    api_paste_code: `Your RYU HUB key:\n\n${key}\n\nPaste it into the key window. It can be redeemed within 24 hours. Access lasts 24 hours after redemption.`,
     api_paste_name: "RYU HUB Key",
     api_paste_private: "1", // unlisted
     api_paste_expire_date: "1D",
@@ -143,7 +143,7 @@ async function handleKeyPage(request, env) {
   const token = (new URL(request.url).searchParams.get("token") || "").trim();
   if (!TOKEN_REGEX.test(token)) return bad("Missing or invalid token. Go back to RYU HUB and press Get Key again.");
   const copyUi = (key) => `<p>Copy this key and paste it into RYU HUB.</p><div class="key" id="k">${escapeHtml(key)}</div>
-<button type="button" id="c">Copy key</button><p>Single-use. Expires in 24 hours.</p>
+<button type="button" id="c">Copy key</button><p>Redeem within 24 hours. Access lasts 24 hours after redemption.</p>
 <script>document.getElementById("c").addEventListener("click",function(){var t=document.getElementById("k").textContent;
 if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){document.getElementById("c").textContent="Copied!"},function(){})}});</script>`;
   // Refreshing the page shows the same key instead of burning a new Work.ink token.
@@ -186,7 +186,6 @@ async function handleVerify(request, env) {
   const key = typeof data.key === "string" ? data.key.trim().toUpperCase() : "";
   const userId = data.userId === undefined || data.userId === null ? "" : String(data.userId).trim();
 
-  if (!KEY_REGEX.test(key)) return fail(400, "Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.");
   if (!USERID_REGEX.test(userId)) return fail(400, "Outdated script. Please get the latest RYU HUB.");
 
   const userRaw = await env.RYU_KEYS.get(`user:${userId}`);
@@ -197,6 +196,21 @@ async function handleVerify(request, env) {
       return fail(403, "This account has been blocked.");
     }
   }
+
+  // An active 24-hour entitlement is tied to the Roblox UserId, not the local key file.
+  const accessRaw = await env.RYU_KEYS.get(`access:${userId}`);
+  if (accessRaw) {
+    try {
+      const access = JSON.parse(accessRaw);
+      if (access && Number(access.expiresAt) > Date.now()) {
+        return json({ success: true, permanent: false, expiresAt: access.expiresAt, existingAccess: true });
+      }
+    } catch { /* ignore corrupt or outdated access records */ }
+  }
+
+  // A blank key is an access-status check only; it cannot redeem a key.
+  if (!key) return fail(401, "Enter your key to activate 24-hour access.");
+  if (!KEY_REGEX.test(key)) return fail(400, "Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.");
 
   // Permanent key: reusable, never expires, locks to the first account.
   const owner = await env.RYU_KEYS.get(`perm:${key}`);
@@ -210,21 +224,20 @@ async function handleVerify(request, env) {
     return json({ success: true, permanent: true });
   }
 
-  // Allow the same account to retry a recently consumed temporary key.
+  // Prevent a consumed temporary key from being redeemed by a different account.
   const usedRaw = await env.RYU_KEYS.get(`used:${key}`);
   if (usedRaw) {
     let used = null;
-    try {
-      used = JSON.parse(usedRaw);
-    } catch {
-      return fail(401, "Key rejected: invalid, expired or already used.");
-    }
-
-    if (used.userId !== userId) {
+    try { used = JSON.parse(usedRaw); } catch { /* ignore malformed legacy record */ }
+    if (used && used.userId !== userId) {
       return fail(403, "This key was already used by another account.");
     }
-
-    return json({ success: true, permanent: false, retry: true });
+    if (used && used.userId === userId) {
+      // Legacy retry record: grant the new 24-hour entitlement from this successful retry.
+      const expiresAt = Date.now() + KEY_TTL_SECONDS * 1000;
+      await env.RYU_KEYS.put(`access:${userId}`, JSON.stringify({ activatedAt: Date.now(), expiresAt, key }), { expirationTtl: KEY_TTL_SECONDS });
+      return json({ success: true, permanent: false, expiresAt, retry: true });
+    }
   }
 
   const stored = await env.RYU_KEYS.get(`key:${key}`);
@@ -232,17 +245,16 @@ async function handleVerify(request, env) {
     return fail(401, "Key rejected: invalid, expired or already used.");
   }
 
-  await env.RYU_KEYS.put(
-    `used:${key}`,
-    JSON.stringify({ userId, consumedAt: Date.now() }),
-    { expirationTtl: VERIFY_RETRY_SECONDS }
-  );
+  const now = Date.now();
+  const expiresAt = now + KEY_TTL_SECONDS * 1000;
+  await Promise.all([
+    env.RYU_KEYS.put(`used:${key}`, JSON.stringify({ userId, consumedAt: now }), { expirationTtl: KEY_TTL_SECONDS }),
+    env.RYU_KEYS.put(`access:${userId}`, JSON.stringify({ activatedAt: now, expiresAt, key }), { expirationTtl: KEY_TTL_SECONDS }),
+    env.RYU_KEYS.delete(`key:${key}`),
+  ]);
 
-  await env.RYU_KEYS.delete(`key:${key}`);
-
-  return json({ success: true });
+  return json({ success: true, permanent: false, expiresAt });
 }
-
 // ---------------------------------------------------------------- /admin
 async function handleAdmin(request, env, pathname) {
   if (!(await isAdmin(request, env))) return fail(401, "Unauthorized.");
