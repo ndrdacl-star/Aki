@@ -268,25 +268,25 @@ if typeof(CONFIG.PSY_TRAIN_SPOT) == "Vector3" then
 end
 
 local C = {
-	bg         = Color3.fromRGB(10, 11, 15),
-	sidebar    = Color3.fromRGB(15, 16, 22),
-	card       = Color3.fromRGB(20, 22, 30),
-	cardAlt    = Color3.fromRGB(16, 18, 25),
-	dropdownBg = Color3.fromRGB(14, 15, 21),
-	header     = Color3.fromRGB(15, 17, 23),
-	stroke     = Color3.fromRGB(78, 82, 102),
-	accent     = Color3.fromRGB(228, 62, 74),
-	accentSoft = Color3.fromRGB(135, 38, 48),
-	text       = Color3.fromRGB(247, 248, 252),
-	sub        = Color3.fromRGB(164, 169, 186),
-	pillOff    = Color3.fromRGB(40, 43, 56),
-	pillOn     = Color3.fromRGB(52, 156, 102),
-	knob       = Color3.fromRGB(248, 249, 252),
-	navActive  = Color3.fromRGB(36, 28, 35),
-	navIdle    = Color3.fromRGB(15, 16, 22),
-	btnIdle    = Color3.fromRGB(28, 31, 41),
-	btnHover   = Color3.fromRGB(42, 46, 60),
-	btnActive  = Color3.fromRGB(172, 44, 58),
+	bg         = Color3.fromRGB(8, 8, 8),
+	sidebar    = Color3.fromRGB(13, 13, 13),
+	card       = Color3.fromRGB(21, 21, 21),
+	cardAlt    = Color3.fromRGB(29, 29, 29),
+	dropdownBg = Color3.fromRGB(15, 15, 15),
+	header     = Color3.fromRGB(10, 10, 10),
+	stroke     = Color3.fromRGB(105, 105, 105),
+	accent     = Color3.fromRGB(225, 225, 225),
+	accentSoft = Color3.fromRGB(125, 125, 125),
+	text       = Color3.fromRGB(245, 245, 245),
+	sub        = Color3.fromRGB(175, 175, 175),
+	pillOff    = Color3.fromRGB(42, 42, 42),
+	pillOn     = Color3.fromRGB(205, 205, 205),
+	knob       = Color3.fromRGB(18, 18, 18),
+	navActive  = Color3.fromRGB(38, 38, 38),
+	navIdle    = Color3.fromRGB(13, 13, 13),
+	btnIdle    = Color3.fromRGB(29, 29, 29),
+	btnHover   = Color3.fromRGB(48, 48, 48),
+	btnActive  = Color3.fromRGB(72, 72, 72),
 }
 
 local TWEEN_FAST   = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1134,11 +1134,11 @@ local function tween(inst, info, props)
 end
 
 local function round(parent, radius)
-	return makeInstance("UICorner", { CornerRadius = UDim.new(0, 0) }, parent)
+	return makeInstance("UICorner", { CornerRadius = UDim.new(0, radius or 12) }, parent)
 end
 
 local function sphere(parent)
-	return makeInstance("UICorner", { CornerRadius = UDim.new(0, 0) }, parent)
+	return makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, parent)
 end
 
 local function border(parent, color, thickness, transparency)
@@ -1150,6 +1150,7 @@ local function border(parent, color, thickness, transparency)
 end
 
 local function applyButtonHover(btn, activeGetter)
+	local pressScale = makeInstance("UIScale", { Scale = 1 }, btn)
 	btn.MouseEnter:Connect(function()
 		if activeGetter and activeGetter() then return end
 		tween(btn, TWEEN_FAST, { BackgroundColor3 = C.btnHover })
@@ -1160,6 +1161,13 @@ local function applyButtonHover(btn, activeGetter)
 		else
 			tween(btn, TWEEN_FAST, { BackgroundColor3 = C.btnIdle })
 		end
+		tween(pressScale, TWEEN_FAST, { Scale = 1 })
+	end)
+	btn.MouseButton1Down:Connect(function()
+		tween(pressScale, TWEEN_FAST, { Scale = 0.96 })
+	end)
+	btn.MouseButton1Up:Connect(function()
+		tween(pressScale, TWEEN_MED, { Scale = 1 })
 	end)
 end
 
@@ -3797,7 +3805,52 @@ local win = makeInstance("Frame", {
 	ClipsDescendants = true,
 }, gui)
 round(win, 22)
-border(win, C.accentSoft, 1.3, 0.25)
+local windowStroke = border(win, C.accentSoft, 2.2, 0.05)
+do
+	-- Soft rotating ash-silver edge inspired by the WORST loader.
+	local edgeGradient = makeInstance("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(42, 42, 42)),
+			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(65, 65, 65)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(238, 238, 238)),
+			ColorSequenceKeypoint.new(0.64, Color3.fromRGB(65, 65, 65)),
+			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(42, 42, 42)),
+		}),
+	}, windowStroke)
+	task.spawn(function()
+		while win.Parent do
+			tween(edgeGradient, TweenInfo.new(5, Enum.EasingStyle.Linear), { Rotation = edgeGradient.Rotation + 360 })
+			task.wait(5)
+		end
+	end)
+
+	-- Small, low-cost rising ash particles; kept behind the controls.
+	task.spawn(function()
+		while win.Parent do
+			local dot = makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(math.random(8, 92) / 100, 0, 0.94, 0),
+				Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4)),
+				BackgroundColor3 = Color3.fromRGB(205, 205, 205),
+				BackgroundTransparency = 0.25,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+			}, win)
+			makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+			local drift = math.random(-35, 35)
+			local life = math.random(25, 40) / 10
+			tween(dot, TweenInfo.new(life, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				Position = dot.Position + UDim2.new(0, drift, -0.65, 0),
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(1, 1),
+			})
+			task.delay(life + 0.1, function()
+				if dot then dot:Destroy() end
+			end)
+			task.wait(0.42)
+		end
+	end)
+end
 
 if CONFIG.BACKGROUND_IMAGE ~= "" then
 	local bgImg = makeInstance("ImageLabel", {
