@@ -5665,6 +5665,9 @@ statManualBox.FocusLost:Connect(function(enter)
 	refreshStatEstimator()
 	if enter then pushLog("Stat Manual Gain/Tick -> " .. tostring(statManualGainText)) end
 end)
+end -- close stat-estimator scope to release its local registers
+
+do -- token estimator gets its own scope
 
 --// B. SEPARATE TOKEN ESTIMATOR (Tokens/min * Minutes / Hours / Days + optional Goal)
 local tokenEstCard = makeInstance("Frame", {
@@ -5892,6 +5895,7 @@ tokenGoalBox.FocusLost:Connect(function(enter)
 	refreshTokenEstimator()
 	if enter then pushLog("Token Goal -> " .. tostring(tokenGoalTargetText)) end
 end)
+end -- close token-estimator scope
 
 DT.statBtn = statFarmToggleBtn
 DT.statLbl = statStatusLbl
