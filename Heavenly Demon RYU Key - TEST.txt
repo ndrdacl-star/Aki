@@ -10255,6 +10255,28 @@ do
 		end
 	)
 
+	-- General continuous hopping, independent of player/reputation detection.
+	local continuousHopEnabled = false
+	local continuousHopNextAt = os.clock() + 60
+	makeToggleRow(settingsPage, 24, "🌐", "Auto Server Hop (continuous)",
+		"Automatically joins a different public server every 60 seconds. This does not search for or target specific players.",
+		false,
+		function(value)
+			continuousHopEnabled = value == true
+			continuousHopNextAt = os.clock() + 60
+			pushLog("Continuous Server Hop: " .. (continuousHopEnabled and "ON" or "OFF"))
+		end
+	)
+	task.spawn(function()
+		while gui.Parent and isCurrent() do
+			task.wait(1)
+			if continuousHopEnabled and not hopping and os.clock() >= continuousHopNextAt then
+				continuousHopNextAt = os.clock() + 60
+				doHop("continuous random server rotation")
+			end
+		end
+	end)
+
 	-- Auto Rejoin when kicked / disconnected.
 	-- One worker owns retries; all failure signals merely wake/start that worker.
 	do
