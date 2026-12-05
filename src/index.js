@@ -19,6 +19,7 @@
 //   Secret         WORKINK_LINK_ID         (optional but recommended) numeric id of that link
 const KEY_TTL_SECONDS = 24 * 60 * 60; // an issued key is valid for 24 hours
 const ISSUE_COOLDOWN_SECONDS = 60;    // one /issue per IP per minute (KV minimum TTL is 60)
+const VERIFY_RETRY_SECONDS = 120;
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars, no 0/O/1/I
 const KEY_REGEX = /^RYU-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const USERID_REGEX = /^[0-9]{1,15}$/;
@@ -175,14 +176,19 @@ if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){documen
   return keyPage(200, "Your RYU HUB key", copyUi(key), extra);
 }
 // ---------------------------------------------------------------- /verify
+
 async function handleVerify(request, env) {
   if (!env.RYU_KEYS) return fail(500, "Key server is not configured yet.");
+
   const data = await readJson(request);
   if (!data) return fail(400, "Invalid request.");
+
   const key = typeof data.key === "string" ? data.key.trim().toUpperCase() : "";
   const userId = data.userId === undefined || data.userId === null ? "" : String(data.userId).trim();
+
   if (!KEY_REGEX.test(key)) return fail(400, "Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.");
   if (!USERID_REGEX.test(userId)) return fail(400, "Outdated script. Please get the latest RYU HUB.");
+
   const userRaw = await env.RYU_KEYS.get(`user:${userId}`);
   if (userRaw) {
     let record = null;
@@ -191,7 +197,8 @@ async function handleVerify(request, env) {
       return fail(403, "This account has been blocked.");
     }
   }
-  // Permanent key: reusable, never expires, locks to the first account that uses it.
+
+  // Permanent key: reusable, never expires, locks to the first account.
   const owner = await env.RYU_KEYS.get(`perm:${key}`);
   if (owner !== null) {
     const bound = owner.trim();
@@ -202,13 +209,40 @@ async function handleVerify(request, env) {
     }
     return json({ success: true, permanent: true });
   }
+
+  // Allow the same account to retry a recently consumed temporary key.
+  const usedRaw = await env.RYU_KEYS.get(`used:${key}`);
+  if (usedRaw) {
+    let used = null;
+    try {
+      used = JSON.parse(usedRaw);
+    } catch {
+      return fail(401, "Key rejected: invalid, expired or already used.");
+    }
+
+    if (used.userId !== userId) {
+      return fail(403, "This key was already used by another account.");
+    }
+
+    return json({ success: true, permanent: false, retry: true });
+  }
+
   const stored = await env.RYU_KEYS.get(`key:${key}`);
-  if (!stored) return fail(401, "Key rejected: invalid, expired or already used.");
-  // Single use: delete before answering. (KV is eventually consistent, so two
-  // simultaneous verifies of the same key could both succeed - acceptable here.)
+  if (!stored) {
+    return fail(401, "Key rejected: invalid, expired or already used.");
+  }
+
+  await env.RYU_KEYS.put(
+    `used:${key}`,
+    JSON.stringify({ userId, consumedAt: Date.now() }),
+    { expirationTtl: VERIFY_RETRY_SECONDS }
+  );
+
   await env.RYU_KEYS.delete(`key:${key}`);
+
   return json({ success: true });
 }
+
 // ---------------------------------------------------------------- /admin
 async function handleAdmin(request, env, pathname) {
   if (!(await isAdmin(request, env))) return fail(401, "Unauthorized.");
@@ -271,7 +305,11 @@ export default {
       console.log("Unhandled error:", err && err.message);
       return fail(500, "Key server error. Try again later.");
     }
-    // Dashboard and any other static file
-    return env.ASSETS.fetch(request);
+     // Dashboard and any other static file
+    if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+      return env.ASSETS.fetch(request);
+    }
+
+    return fail(404, "Route not found.");
   },
 };
