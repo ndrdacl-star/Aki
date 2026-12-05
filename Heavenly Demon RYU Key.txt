@@ -8233,142 +8233,157 @@ end)()
 end
 
 do
---// 6. WIKI PAGE - BROWSEABLE GAME GUIDE
+--// 6. WIKI PAGE - EXPANDED IN-GAME FIELD GUIDE
 local wikiPage = pages["Wiki"]
-
 local WIKI_BASE = "https://superpowertrainingsimulator.wiki"
 local WIKI_SECTIONS = {
-	{ Key = "Overview", Icon = "🏠", Title = "Start Here", Description = "A quick map of the SPTS guide.", Url = WIKI_BASE, Items = {
-		{ "Five trainable stats", "Fist Strength, Body Toughness, Movement Speed, Jump Force and Psychic Power." },
-		{ "How to progress", "Train your stats, complete Sath's quests, unlock skills and move to stronger training areas." },
-		{ "Keep in mind", "Requirements, multipliers and prices can change after game updates." },
+	{ Key = "Overview", Icon = "📚", Title = "SPTS Field Guide", Description = "Your in-game reference for stats, skills, quests, NPCs and progression.", Url = WIKI_BASE, Items = {
+		{ "Start with Sath", "Find Sath beside the Safe Zone and the Rock. Main Quests unlock most skills and guide your progression." },
+		{ "Train all five stats", "Fist Strength, Body Toughness, Movement Speed, Jump Force and Psychic Power each have different training methods." },
+		{ "Buy multipliers", "Tokens can improve training gains. Daily and weekly quests are additional token sources." },
+		{ "Unlock Fly", "Main Quest Tier 9 requires 10K Jump Force and 10K Psychic Power. Fly opens the sky areas." },
+		{ "Stay safe", "The starter street is the Safe Zone. Keep Body Toughness and Psychic Power up to defend against different attacks." },
 	}},
-	{ Key = "Stats", Icon = "💪", Title = "Stats", Description = "What each stat affects and how gains work.", Url = WIKI_BASE .. "/wiki/stats", Items = {
-		{ "Fist Strength (FS)", "Increases punch and energy-attack damage." },
-		{ "Body Toughness (BT)", "Increases health and defence against punches." },
-		{ "Movement Speed (MS)", "Improves running speed and Teleport distance." },
-		{ "Jump Force (JF)", "Improves jump height and flight speed." },
-		{ "Psychic Power (PP)", "Affects psychic attacks, detection and psychic defence." },
+	{ Key = "Stats", Icon = "💪", Title = "Stats", Description = "What every stat does, how it is trained and what uses it.", Url = WIKI_BASE .. "/wiki/stats", Items = {
+		{ "Fist Strength (FS)", "Punch and energy-attack damage. Train by punching. Used by Punch, Energy Sphere Punch and Bullet Punch." },
+		{ "Body Toughness (BT)", "Maximum health and defence against fist attacks. Train with push-ups or dangerous BT areas. Does not defend against psychic attacks." },
+		{ "Movement Speed (MS)", "Running speed and Teleport distance. Train by running; weights multiply gains. The Gym treadmill is useful for AFK training." },
+		{ "Jump Force (JF)", "Jump height and flight speed. Train by jumping with weights. JF, not MS, controls flight speed." },
+		{ "Psychic Power (PP)", "Psychic attacks, invisibility detection and defence against psychic attacks. Train by meditating." },
+		{ "Total Power", "The sum of your five stats. It is used for Rank progression." },
 	}},
-	{ Key = "Training Areas", Icon = "📍", Title = "Training Areas", Description = "Find the right training area for each stat.", Url = WIKI_BASE .. "/wiki/training-areas", Items = {
-		{ "Fist Strength", "Rock, Crystal and the God Star progression areas." },
-		{ "Body Toughness", "Training pools and progressively stronger hazard areas." },
-		{ "Psychic Power", "Floating Zen Temple training areas." },
-		{ "Movement Speed / Jump Force", "Use weights instead of dedicated training areas." },
+	{ Key = "Skills", Icon = "⚡", Title = "Skills", Description = "Unlock tiers, default controls and what each ability is based on.", Url = WIKI_BASE .. "/wiki/skills", Items = {
+		{ "Walk / Run — Left Ctrl", "Movement Speed skill. Default control shown by the skill menu." },
+		{ "Punch — C", "Fist Strength combat skill. Separate from the training punch used to gain FS." },
+		{ "Invisibility — T", "Main Quest Tier 3: 100 PP. Psychic Power ability." },
+		{ "Energy Sphere Punch — R", "Main Quest Tier 4: 1K FS. Fist Strength energy attack." },
+		{ "Damage Reflection — Passive", "Main Quest Tier 5: 1K BT. Reflects part of incoming fist damage based on your BT compared with the attacker's FS." },
+		{ "Water Run — Passive", "Main Quest Tier 6: 1K MS and 1K PP." },
+		{ "Teleport — V", "Main Quest Tier 8: 10K MS. Teleport distance is based on Movement Speed." },
+		{ "Fly — Double Jump", "Main Quest Tier 9: 10K JF and 10K PP. Flight speed is based on Jump Force." },
+		{ "Bullet Punch — F", "Main Quest Tier 10: 100K FS." },
+		{ "Soul Attack — B", "Main Quest Tier 11: 100K PP. Psychic attack." },
+		{ "Conceal / Reveal Aura", "Main Quest Tier 12: 1M FS, 1M BT and 1M PP." },
+		{ "Dash", "Main Quest Tier 14: 50M FS and 500K MS." },
+		{ "Hammer Strike", "Main Quest Tier 24: 5Qa FS, 3Qa BT and 2Qa PP." },
+		{ "Sword Array", "Main Quest Tier 25: 100Qa PP." },
+		{ "Killing Intent", "Main Quest Tier 29. Psychic Power skill." },
+		{ "Not currently obtainable", "Soul Reap and Hellfire are listed as unavailable in the current game. Check the live skill page for changes." },
 	}},
-	{ Key = "Weights", Icon = "🏋️", Title = "Weights", Description = "Weight multipliers and stat requirements.", Url = WIKI_BASE .. "/wiki/weights", Items = {
-		{ "Movement Speed", "Weights multiply Movement Speed training gains." },
-		{ "Jump Force", "The same weights also multiply Jump Force training gains." },
-		{ "Requirements", "Each weight requires enough MS and JF; check the live wiki for the latest table." },
+	{ Key = "NPCs", Icon = "🧑", Title = "NPC Directory", Description = "Quest givers, shops and enemy groups, with map locations.", Url = WIKI_BASE .. "/category/npcs", Items = {
+		{ "Sath — Main Quest Giver", "Near spawn, beside the Safe Zone and the Rock. Gives all 30 tiers of Main Quests (60 quests total)." },
+		{ "Shard Collector — Mystery Merchant", "In the city park, across the street from the Exclusive Shop. Spend Shards on random Wings and Presence Auras." },
+		{ "Shop Keeper — Exclusive Shop", "Behind the counter in the brick building with the large green-lit window. Sells Armor and selected Presence Auras." },
+		{ "Gangs — Enemy NPCs", "Groups around the map, from Bully (Tier 1) through Overlord (Tier 10). Defeating them can drop Shards and Armor." },
+		{ "Shard drops", "Wiki-confirmed normal drops: Bully 3, Gangster 8, Crusher 15, Scarface 40, The Bolt 125, Primal 350, Rogue 1K, Slayer 2.5K and Champion 7.5K. Overlord amount is still unknown." },
+		{ "Finding NPCs", "Use the Places and NPC wiki pages for map images and updated location details." },
 	}},
-	{ Key = "Skills", Icon = "⚡", Title = "Skills", Description = "Unlock requirements, controls and skill effects.", Url = WIKI_BASE .. "/wiki/skills", Items = {
-		{ "Movement skills", "Walk/Run, Dash, Teleport and Fly." },
-		{ "Combat skills", "Punch, Energy Sphere Punch, Bullet Punch and other attacks." },
-		{ "Psychic / defence", "Invisibility, Soul Attack, Damage Reflection and aura controls." },
-		{ "Unlocking", "Many skills are unlocked by progressing through Sath's main quests." },
+	{ Key = "Training Areas", Icon = "📍", Title = "Training Areas", Description = "Requirements and multipliers for the main stat-training locations.", Url = WIKI_BASE .. "/wiki/training-areas", Items = {
+		{ "FS — Rock", "Finish Main Quest Tier 3. x10 FS. Beside the Safe Zone near spawn." },
+		{ "FS — Crystal", "Reach the cloud above the Tornado (Fly recommended). x100 FS." },
+		{ "FS — God Stars", "Blue: 1B FS, x2,000. Green: 100B FS, x40,000. Red: 10T FS, x800,000." },
+		{ "BT — Ice Bath / Fire Bath", "City Port. Ice Bath: 100 BT, x5. Fire Bath: 10K BT, x10." },
+		{ "BT — Iceberg / Tornado / Volcano", "Iceberg: 100K BT, x20. Tornado: 1M BT, x50. Volcano: 10M BT, x100." },
+		{ "BT — Devil's Secret Training Area", "Hell Fire Pit: 1B BT, x2,000. Green Acid Pool: 100B BT, x40,000. Red Acid Pool: 10T BT, x800,000." },
+		{ "PP — Floating Zen Temple", "First Lawn: 1M PP, x100. Second Lawn: 1B, x10K. Bridge: 1T, x1M. Waterfall: 1Qa, x100M." },
+		{ "PP — Upper Temple", "Spirit Lantern: 100Qa PP, x2B. Yin Yang Lawn: 10Qi, x40B. Life Tree: 1Sx, x800B. Mind Moai and higher areas have some unconfirmed data." },
+		{ "MS / JF", "No multiplier areas: use weights. The Gym treadmill can help train MS while AFK; it does not add an extra multiplier." },
+		{ "Important BT warning", "BT areas can damage you below their safe threshold. Their minimum gain threshold is lower than the full requirement; do not assume an area is safe to AFK." },
 	}},
-	{ Key = "Quests", Icon = "📜", Title = "Quests", Description = "Main, daily, weekly and special objectives.", Url = WIKI_BASE .. "/wiki/quests", Items = {
-		{ "Main Quests", "Progression objectives that unlock features and skills." },
-		{ "Daily Quests", "Repeatable objectives and rewards." },
-		{ "Weekly Quests", "Longer-term objectives and rewards." },
-		{ "Special Quests", "Special objectives; check the wiki for current requirements." },
+	{ Key = "Weights", Icon = "🏋️", Title = "Weights", Description = "Movement Speed and Jump Force multipliers and stat requirements.", Url = WIKI_BASE .. "/wiki/weights", Items = {
+		{ "100 LB — White", "x2 multiplier. 500 JF required; MS requirement listed as 100 in the current wiki." },
+		{ "1 TON — Yellow", "x5 multiplier. 5K MS and 10K JF." },
+		{ "10 TON — Cyan", "x10 multiplier. 10K MS and 20K JF." },
+		{ "100 TON — Red", "x20 multiplier. 50K MS and 50K JF." },
+		{ "1K TON — Black / Purple", "x50 multiplier. 250K MS and 250K JF." },
+		{ "10K TON — Black / Red", "x100 multiplier. 1M MS and 1M JF." },
+		{ "100K TON — Black / Blue", "x250 multiplier. 5M MS and 5M JF." },
+		{ "1M TON — Black / Orange", "x500 multiplier. 25M MS and 25M JF." },
+		{ "10M TON — Black / White", "x1,000 multiplier. 100M MS and 100M JF." },
+		{ "Unlocking weights", "Accept Main Quest Tier 6 from Sath. Both MS and JF requirements must be met to use a weight." },
 	}},
-	{ Key = "Progression", Icon = "🌟", Title = "Progression", Description = "Tokens, multipliers, ranks, auras and more.", Url = WIKI_BASE .. "/category/progression", Items = {
-		{ "Tokens & multipliers", "Learn how to earn and spend tokens to improve training gains." },
-		{ "Ranks", "Total Power contributes to rank progression." },
-		{ "Auras & Presence", "Auras provide bonuses and other effects." },
-		{ "Other unlocks", "Explore reputation, armor, wings and trophies." },
+	{ Key = "Quests", Icon = "📜", Title = "Quest Guide", Description = "Main, daily, weekly and special quest types and rewards.", Url = WIKI_BASE .. "/wiki/quests", Items = {
+		{ "Main Quests — Sath", "30 tiers and 60 quests. Completing each tier unlocks the next tier and often a skill or feature." },
+		{ "Daily Quests", "Eight training quests. Current wiki total: 42.5K Tokens (85K with VIP). Reset at 12:00 UTC." },
+		{ "Weekly Quests", "Eleven training quests across three tiers. Current wiki total: 432.5K Tokens (865K with VIP). Reset at 12:00 UTC." },
+		{ "Special Quests", "Special objectives and rewards. Some listed special quest NPCs are not currently in the game." },
+		{ "Quest strategy", "Follow Sath's main quests first to unlock training tools, weights, skills and Fly. Use daily and weekly quests for extra Tokens." },
 	}},
-	{ Key = "NPCs", Icon = "🧑", Title = "NPCs", Description = "Quest givers, gangs and shop characters.", Url = WIKI_BASE .. "/category/npcs", Items = {
-		{ "Sath", "Main quest giver and an important progression character." },
-		{ "Gangs", "NPC groups and related encounters." },
-		{ "Shard Collector", "A character connected to shard collection." },
-		{ "Shop Keeper", "Shop-related character and services." },
+	{ Key = "Progression", Icon = "🌟", Title = "Progression", Description = "Tokens, multipliers, ranks, auras, armor, wings and reputation.", Url = WIKI_BASE .. "/category/progression", Items = {
+		{ "Tokens", "Earn through quests and other game activities. Spend them on training multipliers." },
+		{ "Multipliers", "Training gains are affected by token multiplier, area or weight multiplier, and Presence bonus." },
+		{ "Ranks", "Total Power and other conditions contribute to rank progression. See the current Ranks page for thresholds." },
+		{ "Presence Auras", "Provide a Presence bonus and can be obtained through progression or shop systems." },
+		{ "Wings", "Cosmetic / progression items available through the Mystery Merchant packs." },
+		{ "Armor", "Armor sets and pieces are available from the Exclusive Shop and some enemy drops." },
+		{ "Reputation and trophies", "Additional progression systems. Requirements and rewards can change; use the linked pages for exact tables." },
 	}},
-	{ Key = "Shop", Icon = "🛒", Title = "Shop", Description = "Browse shop and Robux-shop information.", Url = WIKI_BASE .. "/category/shop", Items = {
-		{ "Shop information", "Check current items, prices and purchase details on the wiki." },
-		{ "Robux Shop", "See the wiki's Robux shop reference." },
+	{ Key = "Shop", Icon = "🛒", Title = "Shop Directory", Description = "Where to buy items and what each shop offers.", Url = WIKI_BASE .. "/category/shop", Items = {
+		{ "Exclusive Shop", "Visit the Shop Keeper. Sells Armor and selected Presence Auras for Shards or Robux." },
+		{ "Mystery Merchant", "Visit the Shard Collector in the city park. Packs give one random Wing or Presence Aura per roll." },
+		{ "Robux Shop", "See the live wiki for gamepasses and Robux purchases, including current prices." },
+		{ "Shard sources", "Main Quests and gang NPC drops are listed as Shard sources. Drop amounts can vary by enemy tier." },
 	}},
-	{ Key = "Guides", Icon = "📖", Title = "Guides", Description = "Beginner help, FAQ and number abbreviations.", Url = WIKI_BASE .. "/category/guides", Items = {
-		{ "Beginner's Guide", "A starting route for new players." },
-		{ "FAQ", "Answers to common gameplay questions." },
-		{ "Number Abbreviations", "Understand large stat and currency values." },
-		{ "Glossary", "Look up game terms." },
+	{ Key = "Guides", Icon = "📖", Title = "Guides & Tips", Description = "Beginner route, FAQ, glossary and large-number abbreviations.", Url = WIKI_BASE .. "/category/guides", Items = {
+		{ "Beginner route", "Talk to Sath, train the first stats, buy multipliers, unlock weights, then work toward 10K JF and 10K PP for Fly." },
+		{ "Training gain formula", "Approximate gain = Token multiplier × area or weight multiplier × Presence bonus." },
+		{ "Safe Zone", "The starter street is the only Safe Zone where players cannot hurt you." },
+		{ "BT vs Psychic defence", "BT protects against fist attacks. Psychic Power protects against psychic attacks." },
+		{ "Number abbreviations", "Use the Number Abbreviations page to understand K, M, B, T, Qa and larger values." },
+		{ "Game updates", "Requirements, multipliers and prices are community-tested and may change after updates." },
 	}},
-	{ Key = "RYU Hub", Icon = "🐉", Title = "RYU Hub Reference", Description = "Quick notes about features included in this hub.", Url = WIKI_BASE, Items = {
-		{ "Stat farming", "The Location and Auto Farm Stats pages contain the hub's configured training spots." },
-		{ "NPC farming", "The Auto Farm NPC page contains the hub's configured NPC targets." },
-		{ "Estimators", "The Auto Farm Stats page includes stat-gain and token estimators." },
-		{ "Logs", "Use Logs to review recent hub actions and diagnostics." },
+	{ Key = "RYU Hub", Icon = "🐉", Title = "RYU Hub Reference", Description = "How the hub's tools relate to the game guide.", Url = WIKI_BASE, Items = {
+		{ "Location", "Use the Location page for configured stat and NPC farming spots." },
+		{ "Auto Farm Stats", "Contains the hub's stat and token estimators and supported training controls." },
+		{ "Auto Farm NPC", "Contains the hub's configured NPC targets and farming options." },
+		{ "Stop All", "Stops the hub's supported farming automation. Use it before changing farming setups." },
+		{ "Logs", "Review recent hub actions and diagnostics when troubleshooting." },
 	}},
 }
 
 local wikiSearchBox = makeInstance("TextBox", {
-	LayoutOrder = 1,
-	Size = UDim2.new(1, 0, 0, 32),
-	BackgroundColor3 = C.card,
-	Text = "",
-	PlaceholderText = "Search sections and topics...",
-	TextColor3 = C.text,
-	PlaceholderColor3 = C.sub,
-	TextSize = 11,
-	Font = Enum.Font.Gotham,
-	ClearTextOnFocus = false,
+	LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = C.card,
+	Text = "", PlaceholderText = "Search skills, NPCs, areas, weights...",
+	TextColor3 = C.text, PlaceholderColor3 = C.sub, TextSize = 11,
+	Font = Enum.Font.Gotham, ClearTextOnFocus = false,
 }, wikiPage)
-sphere(wikiSearchBox)
+round(wikiSearchBox, 10)
 border(wikiSearchBox)
 
 local wikiIntro = makeInstance("Frame", {
-	LayoutOrder = 2,
-	Size = UDim2.new(1, 0, 0, 62),
-	BackgroundColor3 = C.cardAlt,
-	BackgroundTransparency = 0.08,
-	BorderSizePixel = 0,
+	LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 76),
+	BackgroundColor3 = C.cardAlt, BackgroundTransparency = 0.04, BorderSizePixel = 0,
 }, wikiPage)
 round(wikiIntro, 14)
-border(wikiIntro, C.stroke, 1, 0.55)
+border(wikiIntro, C.accent, 1, 0.35)
 makeInstance("TextLabel", {
-	Position = UDim2.fromOffset(12, 7),
-	Size = UDim2.new(1, -24, 0, 20),
-	BackgroundTransparency = 1,
-	Text = "📚  SPTS FIELD GUIDE",
-	TextColor3 = C.text,
-	TextSize = 13,
-	Font = Enum.Font.GothamBold,
+	Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22),
+	BackgroundTransparency = 1, Text = "🐉  RYU HUB  •  SPTS FIELD GUIDE",
+	TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, wikiIntro)
 makeInstance("TextLabel", {
-	Position = UDim2.fromOffset(12, 29),
-	Size = UDim2.new(1, -24, 0, 25),
+	Position = UDim2.fromOffset(12, 31), Size = UDim2.new(1, -24, 0, 36),
 	BackgroundTransparency = 1,
-	Text = "Choose a category below. Open the linked wiki page for full tables and images.",
-	TextColor3 = C.sub,
-	TextSize = 10,
-	Font = Enum.Font.Gotham,
-	TextWrapped = true,
-	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Browse illustrated topic panels and quick-reference data. Tap OPEN FULL GUIDE for the wiki's latest pictures and complete tables.",
+	TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.Gotham,
+	TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 }, wikiIntro)
 
 local wikiSectionHolder = makeInstance("Frame", {
-	LayoutOrder = 3,
-	Size = UDim2.new(1, 0, 0, 0),
-	BackgroundTransparency = 1,
+	LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1,
 }, wikiPage)
-local wikiGrid = makeInstance("UIGridLayout", {
+makeInstance("UIGridLayout", {
 	CellSize = UDim2.new(0.5, -4, 0, 34),
-	CellPadding = UDim2.fromOffset(8, 6),
-	SortOrder = Enum.SortOrder.LayoutOrder,
+	CellPadding = UDim2.fromOffset(8, 6), SortOrder = Enum.SortOrder.LayoutOrder,
 }, wikiSectionHolder)
 wikiSectionHolder.Size = UDim2.new(1, 0, 0, math.ceil(#WIKI_SECTIONS / 2) * 40)
 
 local wikiEntriesHolder = makeInstance("Frame", {
-	LayoutOrder = 4,
-	Size = UDim2.new(1, 0, 0, 100),
-	BackgroundTransparency = 1,
+	LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 100), BackgroundTransparency = 1,
 }, wikiPage)
 makeInstance("UIListLayout", {
-	Padding = UDim.new(0, 6),
-	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
 }, wikiEntriesHolder)
 
 local selectedWikiSection = "Overview"
@@ -8398,84 +8413,71 @@ local function renderWikiSection(filterText)
 	if not selected then return end
 	local q = string.lower(filterText or "")
 	local shown = 0
-	local function addCard(titleText, bodyText, order)
+	local function addCard(titleText, bodyText, order, iconText)
 		if q ~= "" and not string.find(string.lower(titleText .. " " .. bodyText .. " " .. selected.Title), q, 1, true) then return end
 		shown += 1
 		local card = makeInstance("Frame", {
-			LayoutOrder = order,
-			Size = UDim2.new(1, 0, 0, 54),
-			BackgroundColor3 = C.card,
-			BackgroundTransparency = 0.16,
-			BorderSizePixel = 0,
+			LayoutOrder = order, Size = UDim2.new(1, 0, 0, 66),
+			BackgroundColor3 = C.card, BackgroundTransparency = 0.08, BorderSizePixel = 0,
 		}, wikiEntriesHolder)
 		round(card, 12)
-		border(card, C.stroke, 1, 0.62)
+		border(card, C.stroke, 1, 0.5)
+		local art = makeInstance("Frame", {
+			Position = UDim2.fromOffset(7, 7), Size = UDim2.fromOffset(48, 52),
+			BackgroundColor3 = C.accentSoft, BorderSizePixel = 0,
+		}, card)
+		round(art, 9)
 		makeInstance("TextLabel", {
-			Position = UDim2.fromOffset(11, 5),
-			Size = UDim2.new(1, -22, 0, 17),
-			BackgroundTransparency = 1,
-			Text = titleText,
-			TextColor3 = C.text,
-			TextSize = 11,
-			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+			Text = iconText or selected.Icon, TextColor3 = C.text,
+			TextSize = 23, Font = Enum.Font.GothamBold,
+		}, art)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(64, 7), Size = UDim2.new(1, -72, 0, 18),
+			BackgroundTransparency = 1, Text = titleText, TextColor3 = C.text,
+			TextSize = 11, Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, card)
 		makeInstance("TextLabel", {
-			Position = UDim2.fromOffset(11, 23),
-			Size = UDim2.new(1, -22, 0, 25),
-			BackgroundTransparency = 1,
-			Text = bodyText,
-			TextColor3 = C.sub,
-			TextSize = 9,
-			Font = Enum.Font.Gotham,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
+			Position = UDim2.fromOffset(64, 26), Size = UDim2.new(1, -72, 0, 34),
+			BackgroundTransparency = 1, Text = bodyText, TextColor3 = C.sub,
+			TextSize = 9, Font = Enum.Font.Gotham, TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		}, card)
 	end
-	addCard(selected.Icon .. "  " .. selected.Title, selected.Description, 1)
+	addCard(selected.Icon .. "  " .. selected.Title, selected.Description, 1, selected.Icon)
 	for i, item in ipairs(selected.Items) do
-		addCard(item[1], item[2], i + 1)
+		addCard(item[1], item[2], i + 1, selected.Icon)
 	end
 	if shown == 0 then
-		addCard("No matching topics", "Try another search term or choose a different section.", 1)
+		addCard("No matching topics", "Try another search term or choose a different section.", 1, "🔎")
 	end
 	local linkCard = makeInstance("Frame", {
-		LayoutOrder = 99,
-		Size = UDim2.new(1, 0, 0, 42),
-		BackgroundColor3 = C.cardAlt,
-		BorderSizePixel = 0,
+		LayoutOrder = 999, Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = C.cardAlt, BorderSizePixel = 0,
 	}, wikiEntriesHolder)
 	round(linkCard, 12)
+	border(linkCard, C.accent, 1, 0.5)
 	local openBtn = makeInstance("TextButton", {
-		Position = UDim2.fromOffset(8, 5),
-		Size = UDim2.new(1, -16, 1, -10),
-		BackgroundColor3 = C.btnIdle,
-		AutoButtonColor = true,
-		Text = "🌐  OPEN FULL " .. string.upper(selected.Title) .. " WIKI",
-		TextColor3 = C.text,
-		TextSize = 10,
-		Font = Enum.Font.GothamBold,
+		Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 1, -10),
+		BackgroundColor3 = C.btnIdle, AutoButtonColor = true,
+		Text = "🌐  OPEN FULL " .. string.upper(selected.Title) .. " GUIDE",
+		TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
 	}, linkCard)
 	round(openBtn, 9)
 	openBtn.MouseButton1Click:Connect(function() openWikiPage(selected.Url) end)
-	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(48, (shown + 1) * 60))
+	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(48, shown * 72 + 48))
 end
 
 for i, section in ipairs(WIKI_SECTIONS) do
 	local sectionBtn = makeInstance("TextButton", {
-		LayoutOrder = i,
-		BackgroundColor3 = section.Key == selectedWikiSection and C.accentSoft or C.card,
-		AutoButtonColor = true,
-		Text = section.Icon .. "  " .. section.Key,
-		TextColor3 = C.text,
-		TextSize = 10,
-		Font = Enum.Font.GothamBold,
+		LayoutOrder = i, BackgroundColor3 = section.Key == selectedWikiSection and C.accentSoft or C.card,
+		AutoButtonColor = true, Text = section.Icon .. "  " .. section.Key,
+		TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, wikiSectionHolder)
 	round(sectionBtn, 10)
-	border(sectionBtn, C.stroke, 1, 0.7)
+	border(sectionBtn, C.stroke, 1, 0.65)
 	sectionBtn.MouseButton1Click:Connect(function()
 		selectedWikiSection = section.Key
 		for _, child in ipairs(wikiSectionHolder:GetChildren()) do
