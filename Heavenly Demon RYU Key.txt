@@ -4235,20 +4235,21 @@ local pageBody = makeInstance("Frame", {
 }, rightPane)
 
 local NAV_ITEMS = {
-	{ Key = "Main",            Label = "Main",            Sub = "Training tools, respawn & quick spot TP" },
-	{ Key = "Location",        Label = "Location",        Sub = "All special & stat farming spots" },
-	{ Key = "Auto Farm NPC",   Label = "Auto Farm NPC",   Sub = "Auto Bring NPC + Sphere Punch • Free movement" },
-	{ Key = "Auto Farm Stats", Label = "Auto Farm Stats", Sub = "Stat gain estimator (FS/BT/PSY) & Token estimator" },
-	{ Key = "Shop",            Label = "Shop",            Sub = "Demon shard packs • Open x1 / x3 / x9" },
-	{ Key = "Wiki",            Label = "Wiki",            Sub = "Coordinates & training reference" },
-	{ Key = "Logs",            Label = "Logs",            Sub = "Recent actions, newest first" },
-	{ Key = "Settings",        Label = "Settings",        Sub = "Fake name, copy player & UI settings" },
+	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
+	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
+	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
+	{ Key = "NPC Farming",    Label = "NPC Farming",    Sub = "Select NPC targets, bring NPCs and use combat skills" },
+	{ Key = "Quest Farming",  Label = "Quest Farming",  Sub = "Automate Sath quests and recover stalled quest farming" },
+	{ Key = "Shop",           Label = "Shop",           Sub = "Demon shard packs and shop controls" },
+	{ Key = "Wiki",           Label = "Wiki",           Sub = "Skills, NPCs, training areas and progression guide" },
+	{ Key = "Logs",           Label = "Logs",           Sub = "Recent actions and troubleshooting messages" },
+	{ Key = "Settings",       Label = "Settings",       Sub = "UI, display and personal settings" },
 }
 
 local pages = {}
 local navRows = {}
 local navBars = {}
-local activePageKey = "Main"
+local activePageKey = "Dashboard"
 
 local function switchPage(key)
 	activePageKey = key
@@ -4349,7 +4350,7 @@ local RETURN_DESC = "Teleports back to where you were before dying and re-equips
 local AUTOEXEC_DESC = "Queues a restart for the next server hop. Set AUTO_EXECUTE_URL to a raw script URL or save this exact file as RYU_Hub.lua in the executor workspace; queue_on_teleport support is required."
 
 --// 2. MAIN PAGE
-local mainPage = pages["Main"]
+local mainPage = pages["Dashboard"]
 addSyncedToggle(mainPage, 1, "🔄", "Auto Respawn", RESPAWN_DESC, "AUTO_RESPAWN", "Auto Respawn")
 addSyncedToggle(mainPage, 2, "↩", "Return & Re-Equip on Respawn", RETURN_DESC, "RETURN_ON_RESPAWN", "Return & Re-Equip on Respawn")
 local _, setMainAutoExec = makeToggleRow(mainPage, 3, "⚡", "Auto Execute", AUTOEXEC_DESC, CONFIG.AUTO_EXECUTE_ENABLED, function(val)
@@ -4366,7 +4367,8 @@ makeToggleRow(mainPage, 15, "👻", "Invisibility",
 	end
 )
 
-local _, setAutoSathQuest = makeToggleRow(mainPage, 4, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
+local questPage = pages["Quest Farming"]
+local _, setAutoSathQuest = makeToggleRow(questPage, 1, "✉", "Auto Sath Quest", "Reads ScreenGui.MainQuestFrame (MaxFrame1-5), parses K/M/B and larger progress suffixes, farms the first visible unfinished quest, then restores your previous farm. Also claims / re-takes Sath's quest.", CONFIG.AUTO_SATH_QUEST, function(val)
 	CONFIG.AUTO_SATH_QUEST = val
 	if val then stopAllRequested = false end
 	pushLog("Auto Sath Quest: " .. (val and "ON" or "OFF"))
@@ -4377,7 +4379,7 @@ makeActionRow(mainPage, 5, "■", "Stop All", "Stops active stat, NPC, quest, we
 	if stopAllFarming then stopAllFarming() end
 end)
 
-makeToggleRow(mainPage, 8, "⟳", "Auto Quest Idle Recovery", "If FS / BT / PSY / MS / JF stops gaining while Auto Sath Quest is active, re-claims Sath's quest and reapplies the correct farm action.", CONFIG.AUTO_QUEST_IDLE_RECOVERY, function(val)
+makeToggleRow(questPage, 2, "⟳", "Auto Quest Idle Recovery", "If FS / BT / PSY / MS / JF stops gaining while Auto Sath Quest is active, re-claims Sath's quest and reapplies the correct farm action.", CONFIG.AUTO_QUEST_IDLE_RECOVERY, function(val)
 	CONFIG.AUTO_QUEST_IDLE_RECOVERY = val
 	pushLog("Auto Quest Idle Recovery: " .. (val and "ON" or "OFF"))
 end)
@@ -4454,7 +4456,7 @@ do
 end
 
 --// 3. LOCATION PAGE
-local locationPage = pages["Location"]
+local locationPage = pages["Training Spots"]
 
 -- Stat icons (embedded PNGs, saved to the executor workspace and loaded with getcustomasset)
 do
@@ -5099,7 +5101,7 @@ for idx, spot in ipairs(CONFIG.ALL_LOCATIONS) do
 end
 
 --// 4. AUTO FARM NPC PAGE
-local farmPage = pages["Auto Farm NPC"]
+local farmPage = pages["NPC Farming"]
 
 local npcStatusRow = makeInstance("Frame", {
 	LayoutOrder = 1,
@@ -5116,7 +5118,7 @@ makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 7),
 	Size = UDim2.new(1, -120, 0, 18),
 	BackgroundTransparency = 1,
-	Text = "Auto Farm NPC",
+	Text = "NPC Farming",
 	TextColor3 = C.text,
 	TextSize = 13,
 	Font = Enum.Font.GothamBold,
@@ -5318,7 +5320,7 @@ end
 local refreshStatEstimator, refreshTokenEstimator
 do
 --// 5. AUTO FARM STATS PAGE (Separated FS/BT/PSY Stat Estimator + Token Estimator)
-local statsPage = pages["Auto Farm Stats"]
+local statsPage = pages["Stat Farming"]
 
 local statControlRow = makeInstance("Frame", {
 	LayoutOrder = -1,
@@ -5335,7 +5337,7 @@ makeInstance("TextLabel", {
 	Position = UDim2.fromOffset(52, 7),
 	Size = UDim2.new(1, -120, 0, 18),
 	BackgroundTransparency = 1,
-	Text = "Auto Farm Stats",
+	Text = "Stat Farming",
 	TextColor3 = C.text,
 	TextSize = 13,
 	Font = Enum.Font.GothamBold,
@@ -6043,7 +6045,7 @@ do
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-	}, pages["Auto Farm Stats"])
+	}, pages["Stat Farming"])
 	makeInstance("UIListLayout", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Padding = UDim.new(0, 8),
@@ -6161,7 +6163,7 @@ end
 
 --// 5b. DEATH TRAINING (BT ladder: survive each spot for N seconds, then step up while HP allows)
 do
-	local statsPage = pages["Auto Farm Stats"]
+	local statsPage = pages["Stat Farming"]
 
 	local ladder = {}
 	for _, opt in ipairs(CONFIG.STAT_OPTIONS) do
@@ -6442,7 +6444,7 @@ end
 
 --// Auto Farm Stats: collapsible sections so the page stays short (tap a title to open / close it)
 do
-	local page = pages["Auto Farm Stats"]
+	local page = pages["Stat Farming"]
 	local GROUPS = {
 		{ Title = "Weights",        Order = 10, Orders = { [1] = true } },
 		{ Title = "Movement & Fly", Order = 20, Orders = { [4] = true, [5] = true, [6] = true } },
