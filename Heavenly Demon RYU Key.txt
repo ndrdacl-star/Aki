@@ -3884,6 +3884,26 @@ local win = makeInstance("Frame", {
 	ClipsDescendants = true,
 }, gui)
 round(win, 22)
+
+-- Scale the complete window on touch devices so every edge and header button stays reachable.
+do
+	local scaleObject = makeInstance("UIScale", { Scale = 1 }, win)
+	local function updateMobileScale()
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		if UserInputService.TouchEnabled then
+			local fitX = math.max(1, viewport.X - 24) / CONFIG.DEFAULT_W
+			local fitY = math.max(1, viewport.Y - 24) / CONFIG.DEFAULT_H
+			scaleObject.Scale = math.clamp(math.min(1, fitX, fitY), 0.45, 1)
+		else
+			scaleObject.Scale = 1
+		end
+	end
+	updateMobileScale()
+	local camera = workspace.CurrentCamera
+	if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMobileScale) end
+end
+
 local windowStroke = border(win, C.accentSoft, 2.2, 0.05)
 do
 	-- Static crimson edge; the rotating border effect is removed.
@@ -3897,32 +3917,6 @@ do
 		}),
 	}, windowStroke)
 
-	-- Small, low-cost rising ash particles; kept behind the controls.
-	task.spawn(function()
-		while win.Parent do
-			local dot = makeInstance("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(math.random(8, 92) / 100, 0, 0.94, 0),
-				Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4)),
-				BackgroundColor3 = Color3.fromRGB(238, 82, 96),
-				BackgroundTransparency = 0.12,
-				BorderSizePixel = 0,
-				ZIndex = 2,
-			}, win)
-			makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
-			local drift = math.random(-35, 35)
-			local life = math.random(25, 40) / 10
-			tween(dot, TweenInfo.new(life, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-				Position = dot.Position + UDim2.new(0, drift, -0.65, 0),
-				BackgroundTransparency = 1,
-				Size = UDim2.fromOffset(1, 1),
-			})
-			task.delay(life + 0.1, function()
-				if dot then dot:Destroy() end
-			end)
-			task.wait(0.42)
-		end
-	end)
 end
 
 if CONFIG.BACKGROUND_IMAGE ~= "" then
@@ -4095,11 +4089,15 @@ border(resizeHandle)
 
 local function clampWindowSize(w, h)
 	local vp = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(1280, 720)
-	local maxW = math.max(CONFIG.MIN_W, vp.X - 24)
-	local maxH = math.max(CONFIG.MIN_H, vp.Y - 24)
+	local scaleObject = win:FindFirstChildOfClass("UIScale")
+	local scale = scaleObject and math.max(scaleObject.Scale, 0.01) or 1
+	local maxW = math.max(1, vp.X / scale - 24)
+	local maxH = math.max(1, vp.Y / scale - 24)
+	local minW = math.min(CONFIG.MIN_W, maxW)
+	local minH = math.min(CONFIG.MIN_H, maxH)
 	return UDim2.fromOffset(
-		math.clamp(w, CONFIG.MIN_W, maxW),
-		math.clamp(h, CONFIG.MIN_H, maxH)
+		math.clamp(w, minW, maxW),
+		math.clamp(h, minH, maxH)
 	)
 end
 
