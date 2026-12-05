@@ -80,8 +80,11 @@ local CONFIG = {
 	},
 	LEG_WEIGHT_NUMBER     = 1,     -- 1..9, sent with EquipWeight_Request
 	BT_WEIGHT_NUMBER      = 1,     -- 1..4, sent with BTWeight_Request
-	GRIND_WEIGHT          = "None", -- weight to grind with: "None", "Leg", "Fist" or "BT"
+	GRIND_WEIGHT          = "None", -- legacy setting retained for saved-config migration
 	WEIGHT_GRIND          = false,
+	GRIND_LEG_WEIGHT      = false,
+	GRIND_FIST_WEIGHT     = false,
+	GRIND_BT_WEIGHT       = false,
 	FIST_WEIGHT_NUMBER    = 1,     -- 1..7, sent with FistWeight_Request
 	AUTO_HOP_COUNT_ENABLED = false, -- hop when the server has this many players
 	HOP_IF_PLAYERS        = 25,
@@ -3394,6 +3397,9 @@ local function collectConfig()
 		BT_WEIGHT_NUMBER = CONFIG.BT_WEIGHT_NUMBER,
 		GRIND_WEIGHT = CONFIG.GRIND_WEIGHT,
 		WEIGHT_GRIND = CONFIG.WEIGHT_GRIND,
+		GRIND_LEG_WEIGHT = CONFIG.GRIND_LEG_WEIGHT,
+		GRIND_FIST_WEIGHT = CONFIG.GRIND_FIST_WEIGHT,
+		GRIND_BT_WEIGHT = CONFIG.GRIND_BT_WEIGHT,
 		FIST_WEIGHT_NUMBER = CONFIG.FIST_WEIGHT_NUMBER,
 		BG_TRANSPARENCY = CONFIG.BG_TRANSPARENCY,
 		AUTO_HOP_COUNT_ENABLED = CONFIG.AUTO_HOP_COUNT_ENABLED,
@@ -3520,6 +3526,10 @@ local function loadConfig()
 		CONFIG.GRIND_WEIGHT = data.GRIND_WEIGHT
 	end
 	CONFIG.WEIGHT_GRIND = bool("WEIGHT_GRIND", CONFIG.WEIGHT_GRIND)
+	local hasNewWeightModes = data.GRIND_LEG_WEIGHT ~= nil or data.GRIND_FIST_WEIGHT ~= nil or data.GRIND_BT_WEIGHT ~= nil
+	CONFIG.GRIND_LEG_WEIGHT = bool("GRIND_LEG_WEIGHT", hasNewWeightModes and CONFIG.GRIND_LEG_WEIGHT or (CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "Leg"))
+	CONFIG.GRIND_FIST_WEIGHT = bool("GRIND_FIST_WEIGHT", hasNewWeightModes and CONFIG.GRIND_FIST_WEIGHT or (CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "Fist"))
+	CONFIG.GRIND_BT_WEIGHT = bool("GRIND_BT_WEIGHT", hasNewWeightModes and CONFIG.GRIND_BT_WEIGHT or (CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "BT"))
 	CONFIG.FIST_WEIGHT_NUMBER = math.floor(num("FIST_WEIGHT_NUMBER", 1, 7, CONFIG.FIST_WEIGHT_NUMBER))
 	CONFIG.BG_TRANSPARENCY = num("BG_TRANSPARENCY", 0, 1, CONFIG.BG_TRANSPARENCY)
 	CONFIG.FLY_SPEED_PERCENT = num("FLY_SPEED_PERCENT", 0.3, 3, CONFIG.FLY_SPEED_PERCENT)
@@ -6038,10 +6048,10 @@ end)
 
 end
 
---// 5a. WEIGHT GRIND (Leg / Fist / BT)
+--// 5a. WEIGHT GRIND (Leg / Fist / BT - independently selectable)
 do
 	local holder = makeInstance("Frame", {
-		LayoutOrder = 1, -- right under Stat & Area
+		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -6052,43 +6062,11 @@ do
 	}, holder)
 
 	local weights = {
-		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵" },
-		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2" },
-		BT   = { Label = "BT Weight",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight" },
+		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵", Config = "GRIND_LEG_WEIGHT" },
+		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2", Config = "GRIND_FIST_WEIGHT" },
+		BT   = { Label = "BT Chains",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight", Config = "GRIND_BT_WEIGHT" },
 	}
-	local startedFor = nil -- character the weight was last requested on
-
-	local function putAway()
-		local w = weights[CONFIG.GRIND_WEIGHT]
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if w and w.Tool and hum and char:FindFirstChild(w.Tool) then hum:UnequipTools() end
-	end
-
-	local choices = {
-		{ Name = "None",        Key = "None" },
-		{ Name = "Leg Weight",  Key = "Leg" },
-		{ Name = "Fist Weight", Key = "Fist" },
-		{ Name = "BT Weight",   Key = "BT" },
-	}
-	local initial = 1
-	for i, c in ipairs(choices) do
-		if c.Key == CONFIG.GRIND_WEIGHT then initial = i end
-	end
-
-	makeSearchDropdownRow(holder, 1, "🏋", "Grind With",
-		"Pick which weight to use. Pick the stat in Stat & Area above.",
-		function() return choices end,
-		initial,
-		function(_, item)
-			if item and item.Key then
-				if CONFIG.WEIGHT_GRIND then putAway() end
-				CONFIG.GRIND_WEIGHT = item.Key
-				startedFor = nil
-				pushLog("Grind With -> " .. item.Name)
-			end
-		end
-	)
+	local startedFor = {}
 
 	for order, key in ipairs({ "Leg", "Fist", "BT" }) do
 		local w = weights[key]
@@ -6096,66 +6074,73 @@ do
 		for n = 1, w.Max do
 			opts[n] = { Name = w.Label .. " " .. n, N = n }
 		end
-		makeSearchDropdownRow(holder, order + 1, w.Symbol, w.Label .. " Number",
+		makeSearchDropdownRow(holder, order, w.Symbol, w.Label .. " Number",
 			"Choose which " .. w.Label .. " (1-" .. w.Max .. ") to use.",
 			function() return opts end,
 			math.clamp(CONFIG[w.Num], 1, w.Max),
 			function(_, item)
 				if item and item.N then
 					CONFIG[w.Num] = item.N
-					startedFor = nil
+					startedFor[key] = nil
 					pushLog(w.Label .. " -> " .. item.N)
 				end
 			end
 		)
+		local _, setter = makeToggleRow(holder, order + 3, w.Symbol, "Use " .. w.Label,
+			"Equip and train with this independently. Fist Weight and BT Chains can both be enabled.",
+			CONFIG[w.Config],
+			function(val)
+				CONFIG[w.Config] = val
+				startedFor[key] = nil
+				pushLog(w.Label .. ": " .. (val and "ON" or "OFF"))
+			end
+		)
+		farmToggleSetters[w.Config] = setter
 	end
 
-	local _, setWeightGrind = makeToggleRow(holder, 5, "▲", "Grind With Weight",
-		"Keeps the weight picked in Grind With active, with or without Auto Farm Stats.",
+	local _, setWeightGrind = makeToggleRow(holder, 7, "▲", "Grind With Selected Weights",
+		"Keeps every enabled weight active, including Fist Weight + BT Chains together.",
 		CONFIG.WEIGHT_GRIND,
 		function(val)
 			CONFIG.WEIGHT_GRIND = val
-			startedFor = nil
-			if not val then putAway() end
-			pushLog("Grind With Weight: " .. (val and "ON" or "OFF"))
+			if not val then table.clear(startedFor) end
+			pushLog("Grind With Selected Weights: " .. (val and "ON" or "OFF"))
 		end
 	)
 	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
 	task.spawn(function()
 		while true do
-			local key = CONFIG.GRIND_WEIGHT
-			local w = CONFIG.WEIGHT_GRIND and weights[key]
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			-- don't pull a weight tool out while the stat farm is still flying to the area
 			local travelling = statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady
-
-			if w and hum and hum.Health > 0 and not (w.Tool and travelling) then
-				local tool, held = nil, true
-				if w.Tool then
-					held = char:FindFirstChild(w.Tool)
-					local backpack = player:FindFirstChild("Backpack")
-					tool = held or (backpack and backpack:FindFirstChild(w.Tool))
-				end
-
-				if (not w.Tool or tool) and (not held or startedFor ~= char) then
-					if w.Tool then
-						if not held then hum:EquipTool(tool) end
-						task.wait(0.3)
-					end
-
-					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					local stillWanted = CONFIG.WEIGHT_GRIND and CONFIG.GRIND_WEIGHT == key
-					if remote and stillWanted and (not w.Tool or tool.Parent == char) then
-						local n = CONFIG[w.Num]
-						remote:FireServer({ w.Request, n })
-						startedFor = char
-						pushLog(w.Label .. " " .. n .. " started")
+			if CONFIG.WEIGHT_GRIND and char and hum and hum.Health > 0 and not travelling then
+				local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+				for _, key in ipairs({ "Leg", "Fist", "BT" }) do
+					local w = weights[key]
+					if CONFIG[w.Config] and startedFor[key] ~= char then
+						local tool, held = nil, true
+						if w.Tool then
+							held = char:FindFirstChild(w.Tool)
+							local backpack = player:FindFirstChild("Backpack")
+							tool = held or (backpack and backpack:FindFirstChild(w.Tool))
+						end
+						if (not w.Tool or tool) then
+							if w.Tool and not held then
+								hum:EquipTool(tool)
+								task.wait(0.25)
+							end
+							if remote and CONFIG.WEIGHT_GRIND and CONFIG[w.Config]
+								and (not w.Tool or (tool and tool.Parent == char)) then
+								local n = CONFIG[w.Num]
+								remote:FireServer({ w.Request, n })
+								startedFor[key] = char
+								pushLog(w.Label .. " " .. n .. " started")
+							end
+						end
 					end
 				end
 			end
-
 			task.wait(1)
 		end
 	end)
