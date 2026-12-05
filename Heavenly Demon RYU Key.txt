@@ -16,6 +16,7 @@ local player = Players.LocalPlayer
 
 -- Single-instance guard (needed because Auto Execute re-runs this script)
 local genv = (type(getgenv) == "function" and getgenv()) or _G
+genv.RYU_HUB_WAS_REEXECUTED = genv.RYU_HUB_GUI ~= nil and genv.RYU_HUB_GUI.Parent ~= nil
 if genv.RYU_HUB_GUI and genv.RYU_HUB_GUI.Parent then
 	pcall(function() genv.RYU_HUB_GUI:Destroy() end)
 end
@@ -4163,6 +4164,16 @@ do
 end
 
 minBtn.MouseButton1Click:Connect(minimizeWindowSmooth)
+
+-- On a re-execution, start in the compact bubble so the refreshed UI stays out of the way.
+if genv.RYU_HUB_WAS_REEXECUTED then
+	genv.RYU_HUB_WAS_REEXECUTED = nil
+	task.defer(function()
+		if isCurrent() and gui.Parent then
+			minimizeWindowSmooth()
+		end
+	end)
+end
 
 sizeToggleBtn.MouseButton1Click:Connect(function()
 	if isAnimatingWindow then return end
