@@ -6117,38 +6117,58 @@ do
 	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
 	task.spawn(function()
+		local cycleIndex = 0
+		local cycleOrder = { "Leg", "Fist", "BT" }
 		while true do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local travelling = statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady
-			if CONFIG.WEIGHT_GRIND and char and hum and hum.Health > 0 and not travelling then
-				local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-				for _, key in ipairs({ "Leg", "Fist", "BT" }) do
-					local w = weights[key]
-					if CONFIG[w.Config] and startedFor[key] ~= char then
-						local tool, held = nil, true
-						if w.Tool then
-							held = char:FindFirstChild(w.Tool)
-							local backpack = player:FindFirstChild("Backpack")
-							tool = held or (backpack and backpack:FindFirstChild(w.Tool))
-						end
-						if (not w.Tool or tool) then
-							if w.Tool and not held then
-								hum:EquipTool(tool)
-								task.wait(0.25)
-							end
-							if remote and CONFIG.WEIGHT_GRIND and CONFIG[w.Config]
-								and (not w.Tool or (tool and tool.Parent == char)) then
-								local n = CONFIG[w.Num]
-								remote:FireServer({ w.Request, n })
-								startedFor[key] = char
-								pushLog(w.Label .. " " .. n .. " started")
-							end
-						end
+			local enabled = {}
+			if CONFIG.WEIGHT_GRIND then
+				for _, key in ipairs(cycleOrder) do
+					if CONFIG[weights[key].Config] then
+						table.insert(enabled, key)
 					end
 				end
 			end
-			task.wait(1)
+
+			if #enabled == 0 then
+				cycleIndex = 0
+				task.wait(0.5)
+			elseif char and hum and hum.Health > 0 and not travelling then
+				-- Equip only one tool at a time. With Fist + BT enabled, alternate
+				-- between them every half-second instead of trying to equip both.
+				cycleIndex = (cycleIndex % #enabled) + 1
+				local key = enabled[cycleIndex]
+				local w = weights[key]
+				local tool, held = nil, true
+				if w.Tool then
+					held = char:FindFirstChild(w.Tool)
+					local backpack = player:FindFirstChild("Backpack")
+					tool = held or (backpack and backpack:FindFirstChild(w.Tool))
+				end
+
+				if not w.Tool or tool then
+					if w.Tool and not held then
+						hum:EquipTool(tool)
+						task.wait(0.1)
+					end
+
+					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+					if remote and CONFIG.WEIGHT_GRIND and CONFIG[w.Config]
+						and (not w.Tool or (tool and tool.Parent == char)) then
+						if startedFor[key] ~= char then
+							local n = CONFIG[w.Num]
+							remote:FireServer({ w.Request, n })
+							startedFor[key] = char
+							pushLog(w.Label .. " " .. n .. " started")
+						end
+					end
+				end
+				task.wait(0.5)
+			else
+				task.wait(0.5)
+			end
 		end
 	end)
 end
