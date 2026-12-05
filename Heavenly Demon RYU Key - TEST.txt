@@ -907,6 +907,7 @@ local STAT_ALIASES = {
 	MS     = { "movementspeed", "ms", "speed", "walkspeed" },
 	JF     = { "jumpforce", "jf", "jump", "jumppower" },
 	TOKENS = { "tokens", "token", "coins", "gems" },
+	SHARDS = { "shards", "shard" },
 }
 
 local STAT_OBJ_CACHE = {}
@@ -4877,6 +4878,182 @@ do
 		false, function(enabled)
 			setAfkMode(enabled)
 		end)
+	-- Separate AFK Farm Settings window: remains available above the black overlay.
+	do
+		local settings = {
+			priority = "Balanced",
+			statKey = "FS",
+			statTarget = "1T",
+			npcIndex = 1,
+			shardTarget = "1K",
+			itemIndex = 1,
+			openAmount = 1,
+			goals = { STATS = false, NPC = false, QUESTS = false, SHARDS = false },
+		}
+		afkState.settings = settings
+		local itemChoices = {
+			{ "Demon Wings", 1 }, { "Eye of Abyss", 1 }, { "Darkness", 1 },
+			{ "Obsidian Wings", 2 }, { "Bubble", 2 }, { "Radiance", 2 },
+			{ "Frost Feather Wings", 3 }, { "Inner Burst", 3 }, { "Halo", 3 },
+			{ "Phantom Wings", 4 }, { "Toxic Smog", 4 }, { "Death Walker", 4 },
+			{ "Sunblades Wings", 5 }, { "Wraith", 5 }, { "Divine Pillar", 5 },
+			{ "Loki Wings", 6 }, { "Blue and Red", 6 }, { "Tidal Surge", 6 },
+			{ "Phoenix Wings", 7 }, { "Thunder God", 7 }, { "Soul", 7 },
+			{ "Valkyrie Wings", 8 }, { "Holy Beacon", 8 },
+			{ "Venom Fang Wings", 9 }, { "Abyssal Tide", 9 },
+			{ "Archdemon Wings", 10 }, { "Void", 10 },
+		}
+		local stats = { "FS", "BT", "PSY", "MS", "JF" }
+		local amounts = { 1, 3, 9 }
+		local panel = makeInstance("Frame", {
+			Name = "AFKFarmSettings", AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 430),
+			BackgroundColor3 = Color3.fromRGB(13, 13, 16), BorderSizePixel = 0,
+			Visible = false, Active = true, ZIndex = 9030,
+		}, gui)
+		round(panel, 14); border(panel, C.accent, 1.5, 0.05)
+		local scale = makeInstance("UIScale", { Scale = 1 }, panel)
+		local function fit()
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+			scale.Scale = math.clamp(math.min((vp.X - 20) / 360, (vp.Y - 20) / 430), 0.55, 1)
+		end
+		fit()
+		if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit) end
+		local head = makeInstance("TextButton", {
+			Size = UDim2.new(1, -52, 0, 38), Position = UDim2.fromOffset(12, 4),
+			BackgroundTransparency = 1, Text = "AFK FARM SETTINGS",
+			TextColor3 = C.accent, TextSize = 13, Font = Enum.Font.GothamBlack,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9031,
+		}, panel)
+		local close = makeInstance("TextButton", {
+			Position = UDim2.new(1, -38, 0, 8), Size = UDim2.fromOffset(28, 26),
+			BackgroundColor3 = Color3.fromRGB(48, 35, 40), Text = "X",
+			TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, ZIndex = 9032,
+		}, panel)
+		round(close, 6)
+		close.MouseButton1Click:Connect(function() panel.Visible = false end)
+		local dragging, dragStart, panelStart = false, nil, nil
+		head.Active = true
+		head.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging, dragStart, panelStart = true, input.Position, panel.Position
+				input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - dragStart
+				panel.Position = UDim2.new(panelStart.X.Scale, panelStart.X.Offset + delta.X, panelStart.Y.Scale, panelStart.Y.Offset + delta.Y)
+			end
+		end)
+		local function rowButton(y, label, getter, setter)
+			local b = makeInstance("TextButton", {
+				Position = UDim2.fromOffset(12, y), Size = UDim2.new(1, -24, 0, 30),
+				BackgroundColor3 = Color3.fromRGB(34, 29, 34), Text = "",
+				TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold,
+				TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9031,
+			}, panel)
+			round(b, 7); border(b, C.stroke, 1, 0.35)
+			local function refresh() b.Text = "   " .. label .. ":  " .. tostring(getter()) .. "   (tap to change)" end
+			refresh()
+			b.MouseButton1Click:Connect(function() setter(); refresh() end)
+			return refresh
+		end
+		local function textBox(y, title, initial, callback)
+			makeInstance("TextLabel", {
+				Position = UDim2.fromOffset(14, y), Size = UDim2.new(0.52, -14, 0, 26),
+				BackgroundTransparency = 1, Text = title, TextColor3 = C.sub,
+				TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 9031,
+			}, panel)
+			local box = makeInstance("TextBox", {
+				Position = UDim2.new(0.52, 0, 0, y), Size = UDim2.new(0.48, -14, 0, 26),
+				BackgroundColor3 = Color3.fromRGB(34, 29, 34), Text = initial,
+				PlaceholderText = "Enter target", TextColor3 = C.text, PlaceholderColor3 = C.sub,
+				TextSize = 10, Font = Enum.Font.GothamBold, ClearTextOnFocus = false,
+				ZIndex = 9032,
+			}, panel)
+			round(box, 6); border(box, C.stroke, 1, 0.35)
+			box.FocusLost:Connect(function() callback(box.Text) end)
+			return box
+		end
+		rowButton(46, "Priority", function() return settings.priority end, function()
+			local p = { "Main Quest First", "NPC Progress First", "Balanced" }
+			for i, v in ipairs(p) do if v == settings.priority then settings.priority = p[(i % #p) + 1]; return end end
+			settings.priority = p[1]
+		end)
+		rowButton(82, "Stat to grind", function() return settings.statKey end, function()
+			for i, v in ipairs(stats) do if v == settings.statKey then settings.statKey = stats[(i % #stats) + 1]; return end end
+			settings.statKey = stats[1]
+		end)
+		textBox(118, "Stat target", settings.statTarget, function(v) if parseShortNumber(v) then settings.statTarget = v end end)
+		rowButton(154, "NPC target (ordered ladder)", function() return (CONFIG.NPC_FARM_SPOTS[settings.npcIndex] or {}).Name or "Bully" end, function()
+			settings.npcIndex = (settings.npcIndex % #CONFIG.NPC_FARM_SPOTS) + 1
+		end)
+		rowButton(190, "Aura / Wings target", function() return itemChoices[settings.itemIndex][1] end, function()
+			settings.itemIndex = (settings.itemIndex % #itemChoices) + 1
+		end)
+		textBox(226, "Shard checkpoint", settings.shardTarget, function(v) if parseShortNumber(v) then settings.shardTarget = v end end)
+		rowButton(262, "Pack opening amount", function() return "x" .. tostring(settings.openAmount) end, function()
+			for i, v in ipairs(amounts) do if v == settings.openAmount then settings.openAmount = amounts[(i % #amounts) + 1]; return end end
+			settings.openAmount = 1
+		end)
+		local function goalButton(y, label, key)
+			local b = makeInstance("TextButton", {
+				Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.5, -16, 0, 28),
+				BackgroundColor3 = Color3.fromRGB(35, 27, 31), Text = "",
+				TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 9031,
+			}, panel)
+			round(b, 6); border(b, C.stroke, 1, 0.35)
+			local function refresh() b.Text = label .. (settings.goals[key] and "  • ON" or "  • OFF"); b.BackgroundColor3 = settings.goals[key] and C.pillOn or Color3.fromRGB(35, 27, 31) end
+			refresh()
+			b.MouseButton1Click:Connect(function() settings.goals[key] = not settings.goals[key]; refresh() end)
+		end
+		goalButton(300, "STAT GRIND", "STATS")
+		local function secondGoal(y, label, key)
+			local b = makeInstance("TextButton", {
+				Position = UDim2.new(0.5, 4, 0, y), Size = UDim2.new(0.5, -16, 0, 28),
+				BackgroundColor3 = Color3.fromRGB(35, 27, 31), Text = "",
+				TextColor3 = C.text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 9031,
+			}, panel)
+			round(b, 6); border(b, C.stroke, 1, 0.35)
+			local function refresh() b.Text = label .. (settings.goals[key] and "  • ON" or "  • OFF"); b.BackgroundColor3 = settings.goals[key] and C.pillOn or Color3.fromRGB(35, 27, 31) end
+			refresh()
+			b.MouseButton1Click:Connect(function() settings.goals[key] = not settings.goals[key]; refresh() end)
+		end
+		secondGoal(300, "NPC PROGRESSION", "NPC")
+		goalButton(334, "MAIN QUESTS", "QUESTS")
+		secondGoal(334, "SHARD / ITEM", "SHARDS")
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(14, 370), Size = UDim2.new(1, -28, 0, 48),
+			BackgroundTransparency = 1,
+			Text = "Shard checkpoint is not a stop limit. Item goal completes only when ownership is detected; otherwise keep farming until you stop it.",
+			TextColor3 = C.sub, TextSize = 9, TextWrapped = true,
+			Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 9031,
+		}, panel)
+		local openSettings = makeInstance("TextButton", {
+			Name = "AFKSettingsOpen", AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -12, 0, 96), Size = UDim2.fromOffset(154, 32),
+			BackgroundColor3 = Color3.fromRGB(13, 13, 16), Text = "AFK FARM SETTINGS",
+			TextColor3 = C.accent, TextSize = 9, Font = Enum.Font.GothamBlack,
+			Visible = false, ZIndex = 9022,
+		}, gui)
+		round(openSettings, 8); border(openSettings, C.accent, 1.1, 0.05)
+		openSettings.MouseButton1Click:Connect(function() panel.Visible = not panel.Visible end)
+		local function syncSettingsVisibility()
+			openSettings.Visible = afkState.enabled
+			if not afkState.enabled then panel.Visible = false end
+		end
+		afkState.openSettings = function() panel.Visible = true end
+		local oldSetAfkMode = setAfkMode
+		setAfkMode = function(enabled)
+			oldSetAfkMode(enabled)
+			syncSettingsVisibility()
+		end
+	end
+
 end
 
 --// Shared Auto Execute Setter
@@ -8514,6 +8691,8 @@ do
 		end
 		return ok
 	end
+	-- Share the existing pack opener with AFK automation; do not create a second remote path.
+	genv.RYU_HUB_SHOP_API = { openPack = openPack, packs = PACKS }
 
 	for packNo, pack in ipairs(PACKS) do
 		local card = makeInstance("Frame", {
