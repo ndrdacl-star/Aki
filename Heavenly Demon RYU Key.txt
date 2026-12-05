@@ -6486,14 +6486,28 @@ do
 				end
 
 				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
-					if w.Tool and not held then
-						-- Start equipping, but never wait for the tool to finish moving into Character.
-						-- The weight request is sent immediately so equip latency does not slow the cycle.
-						pcall(function() hum:EquipTool(tool) end)
+					if w.Tool and tool and not held then
+						-- Clear the previous weight tool before swapping, then confirm the new
+						-- tool actually reached Character. Sending the request too early caused
+						-- repeated swaps to race the equip transition.
+						pcall(function() hum:UnequipTools() end)
+						task.wait(0.05)
+						for attempt = 1, 2 do
+							pcall(function() hum:EquipTool(tool) end)
+							local equipDeadline = os.clock() + 1.0
+							repeat
+								task.wait(0.05)
+							until tool.Parent == char or os.clock() >= equipDeadline or player.Character ~= char
+							if tool.Parent == char then break end
+							if attempt == 1 and player.Character == char then
+								pcall(function() hum:UnequipTools() end)
+								task.wait(0.1)
+							end
+						end
 					end
 
 					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					if remote and (not w.Tool or tool) then
+					if remote and (not w.Tool or (tool and tool.Parent == char)) then
 						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
 						local previous = requestedFor[key]
 						if not previous or previous.Character ~= char or previous.Number ~= n then
