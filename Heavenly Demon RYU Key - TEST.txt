@@ -4841,7 +4841,7 @@ do
 	makeAfkModeButton("MAIN QUESTS", "QUESTS", 3, false)
 	makeAfkModeButton("AUTO PROGRESSION", "AUTO", 4, true)
 
-	-- AFK REPUTATION TRACKER: read-only player scan; no targeting or attacking.
+	-- AFK REPUTATION TRACKER with optional Sphere Punch targeting.
 	do
 		local repTargets = { "OFF", "HERO", "VILLAIN" }
 		local repButton = makeInstance("TextButton", {
@@ -4962,7 +4962,7 @@ do
 		task.spawn(function()
 			while gui.Parent and isCurrent() do
 				local wanted = afkState.reputationTarget
-				if afkState.enabled and wanted and wanted ~= "OFF" then
+				if wanted and wanted ~= "OFF" then
 					local matches = {}
 					local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 					for _, other in ipairs(Players:GetPlayers()) do
