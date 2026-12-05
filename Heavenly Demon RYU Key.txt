@@ -6411,7 +6411,9 @@ do
 		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2", Config = "GRIND_FIST_WEIGHT" },
 		BT   = { Label = "BT Chains",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight", Config = "GRIND_BT_WEIGHT" },
 	}
-	local startedFor = {}
+	local requestedFor = {}
+	local tickIntervals = { Fist = nil, BT = nil }
+	local lastTickAt = { Fist = nil, BT = nil }
 
 	for order, key in ipairs({ "Leg", "Fist", "BT" }) do
 		local w = weights[key]
@@ -6426,7 +6428,7 @@ do
 			function(_, item)
 				if item and item.N then
 					CONFIG[w.Num] = item.N
-					startedFor[key] = nil
+					requestedFor[key] = nil
 					pushLog(w.Label .. " -> " .. item.N)
 				end
 			end
@@ -6436,7 +6438,7 @@ do
 			CONFIG[w.Config],
 			function(val)
 				CONFIG[w.Config] = val
-				startedFor[key] = nil
+				requestedFor[key] = nil
 				pushLog(w.Label .. ": " .. (val and "ON" or "OFF"))
 			end
 		)
@@ -6448,7 +6450,7 @@ do
 		CONFIG.WEIGHT_GRIND,
 		function(val)
 			CONFIG.WEIGHT_GRIND = val
-			if not val then table.clear(startedFor) end
+			if not val then table.clear(requestedFor) end
 			pushLog("Grind With Selected Weights: " .. (val and "ON" or "OFF"))
 		end
 	)
@@ -6457,6 +6459,7 @@ do
 	task.spawn(function()
 		local cycleIndex = 0
 		local cycleOrder = { "Leg", "Fist", "BT" }
+		local lastActiveKey = nil
 		while true do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -6472,10 +6475,9 @@ do
 
 			if #enabled == 0 then
 				cycleIndex = 0
-				task.wait(1.5)
+				lastActiveKey = nil
+				task.wait(0.25)
 			elseif char and hum and hum.Health > 0 and not travelling then
-				-- Equip only one tool at a time. With Fist + BT enabled, alternate
-				-- between them every 1.5 seconds instead of trying to equip both.
 				cycleIndex = (cycleIndex % #enabled) + 1
 				local key = enabled[cycleIndex]
 				local w = weights[key]
@@ -6486,28 +6488,67 @@ do
 					tool = held or (backpack and backpack:FindFirstChild(w.Tool))
 				end
 
-				if not w.Tool or tool then
+				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
 					if w.Tool and not held then
-						hum:EquipTool(tool)
-						task.wait(0.1)
+						pcall(function() hum:EquipTool(tool) end)
+						local equipDeadline = os.clock() + 0.8
+						while os.clock() < equipDeadline and tool.Parent ~= char do
+							task.wait(0.05)
+						end
 					end
 
 					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					if remote and CONFIG.WEIGHT_GRIND and CONFIG[w.Config]
-						and (not w.Tool or (tool and tool.Parent == char)) then
-						if startedFor[key] ~= char then
-							local n = CONFIG[w.Num]
+					if remote and (not w.Tool or (tool and tool.Parent == char)) then
+						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
+						local previous = requestedFor[key]
+						if not previous or previous.Character ~= char or previous.Number ~= n then
 							remote:FireServer({ w.Request, n })
-							startedFor[key] = char
-							pushLog(w.Label .. " " .. n .. " started")
+							requestedFor[key] = { Character = char, Number = n }
+							pushLog(w.Label .. " " .. n .. " selected")
 						end
+
+						if key == "Fist" or key == "BT" then
+							local statKey = key == "Fist" and "FS" or "BT"
+							local baseline = readPlayerStatValue(statKey)
+							local activeStarted = os.clock()
+							local tickFound = false
+							local maxWait = tickIntervals[key] and math.clamp(tickIntervals[key] * 2.5, 1.5, 5) or 4
+							while os.clock() - activeStarted < maxWait do
+								if player.Character ~= char or not CONFIG.WEIGHT_GRIND or not CONFIG[w.Config] then break end
+								local current = readPlayerStatValue(statKey)
+								if current > baseline then
+									local now = os.clock()
+									local elapsed = math.max(0.05, now - activeStarted)
+									if tickIntervals[key] then
+										tickIntervals[key] = tickIntervals[key] * 0.5 + elapsed * 0.5
+									else
+										tickIntervals[key] = elapsed
+									end
+									lastTickAt[key] = now
+									tickFound = true
+									break
+								end
+								task.wait(0.05)
+							end
+							if not tickFound then
+								-- No gain observed: retain a bounded retry so a missing tool/stat
+								-- cannot freeze the other enabled training weight.
+								task.wait(0.1)
+							end
+						else
+							task.wait(0.65)
+						end
+						lastActiveKey = key
 					end
+				else
+					task.wait(0.25)
 				end
-				task.wait(1.5)
 			else
-				task.wait(1.5)
+					lastActiveKey = nil
+					task.wait(0.25)
 			end
 		end
+
 	end)
 end
 
