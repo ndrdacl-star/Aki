@@ -4635,8 +4635,15 @@ do
 	border(afkPanel, C.accent, 1.5, 0.08)
 
 	-- Drag the monitor by its header area on mouse or touch devices.
+	local afkDragBar = makeInstance("Frame", {
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, 70),
+		BackgroundTransparency = 1,
+		Active = true,
+		ZIndex = 9015,
+	}, afkPanel)
 	local afkDragging, afkDragStart, afkStartPosition = false, nil, nil
-	afkPanel.InputBegan:Connect(function(input)
+	afkDragBar.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			afkDragging = true
 			afkDragStart = input.Position
