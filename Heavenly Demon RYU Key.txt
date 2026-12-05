@@ -14,11 +14,16 @@ local TeleportService = game:GetService("TeleportService")
 
 local player = Players.LocalPlayer
 
--- Single-instance guard (needed because Auto Execute re-runs this script)
+-- Single-instance guard: detect the old UI through executor globals and PlayerGui.
 local genv = (type(getgenv) == "function" and getgenv()) or _G
-genv.RYU_HUB_WAS_REEXECUTED = genv.RYU_HUB_GUI ~= nil and genv.RYU_HUB_GUI.Parent ~= nil
-if genv.RYU_HUB_GUI and genv.RYU_HUB_GUI.Parent then
-	pcall(function() genv.RYU_HUB_GUI:Destroy() end)
+local earlyPlayerGui = player:FindFirstChildOfClass("PlayerGui")
+local previousGui = genv.RYU_HUB_GUI
+if not (previousGui and previousGui.Parent) then
+	previousGui = earlyPlayerGui and earlyPlayerGui:FindFirstChild("RYUHubUI")
+end
+genv.RYU_HUB_WAS_REEXECUTED = previousGui ~= nil and previousGui.Parent ~= nil
+if genv.RYU_HUB_WAS_REEXECUTED then
+	pcall(function() previousGui:Destroy() end)
 end
 local instanceToken = {}
 genv.RYU_HUB_TOKEN = instanceToken
@@ -3640,6 +3645,8 @@ local gui = makeInstance("ScreenGui", {
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
 }, playerGui)
+-- Register immediately so the next execution can always find this instance.
+genv.RYU_HUB_GUI = gui
 
 local fpsLbl = makeInstance("TextLabel", {
 	Name = "FPSOverlay",
@@ -4358,12 +4365,18 @@ end
 
 minBtn.MouseButton1Click:Connect(minimizeWindowSmooth)
 
--- On a re-execution, start in the compact bubble so the refreshed UI stays out of the way.
+-- On re-execution, wait for the new UI and its layout to settle, then minimize it.
 if genv.RYU_HUB_WAS_REEXECUTED then
 	genv.RYU_HUB_WAS_REEXECUTED = nil
-	task.defer(function()
-		if isCurrent() and gui.Parent then
-			minimizeWindowSmooth()
+	task.spawn(function()
+		task.wait(0.25)
+		for _ = 1, 30 do
+			if not isCurrent() or not gui.Parent then return end
+			if win.Visible and not isAnimatingWindow then
+				minimizeWindowSmooth()
+				return
+			end
+			task.wait(0.1)
 		end
 	end)
 end
