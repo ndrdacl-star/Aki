@@ -4861,7 +4861,7 @@ do
 		local repResults = makeInstance("TextLabel", {
 			Name = "AFKReputationResults",
 			Position = UDim2.fromOffset(14, 316),
-			Size = UDim2.new(1, -28, 0, 78),
+			Size = UDim2.new(1, -28, 0, 56),
 			BackgroundColor3 = Color3.fromRGB(25, 25, 29),
 			Text = "Choose HERO or VILLAIN to scan nearby players.",
 			TextColor3 = C.sub,
@@ -4874,9 +4874,27 @@ do
 		}, afkPanel)
 		round(repResults, 7)
 		local repIndex = 1
+		afkState.autoKillEnabled = afkState.autoKillEnabled == true
+		local autoKillButton = makeInstance("TextButton", {
+			Name = "AFKReputationAutoKill", Position = UDim2.fromOffset(14, 378),
+			Size = UDim2.new(1, -28, 0, 26),
+			BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31),
+			AutoButtonColor = false,
+			Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF"),
+			TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, ZIndex = 9012,
+		}, afkPanel)
+		round(autoKillButton, 7)
+		border(autoKillButton, C.stroke, 1, 0.35)
+		autoKillButton.MouseButton1Click:Connect(function()
+			afkState.autoKillEnabled = not afkState.autoKillEnabled
+			autoKillButton.Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF")
+			autoKillButton.BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31)
+			pushLog("Reputation Sphere Auto Kill: " .. (afkState.autoKillEnabled and "ON" or "OFF"))
+		end)
 		repButton.MouseButton1Click:Connect(function()
 			repIndex = repIndex % #repTargets + 1
 			afkState.reputationTarget = repTargets[repIndex]
+			afkState.lastReputationSeenAt = os.clock()
 			repButton.Text = "REPUTATION TRACKER  •  " .. repTargets[repIndex]
 			repButton.BackgroundColor3 = repIndex == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
 		end)
@@ -4954,12 +4972,49 @@ do
 							table.insert(matches, other.Name .. (distance and ("  •  " .. distance .. " studs") or "  •  distance N/A"))
 						end
 					end
+					if #matches > 0 then afkState.lastReputationSeenAt = os.clock() end
 					table.sort(matches)
 					repResults.Text = #matches > 0 and (wanted .. " PLAYERS (" .. #matches .. ")\n" .. table.concat(matches, "\n")) or ("NO " .. wanted .. " PLAYERS DETECTED\nNo matching numeric reputation or known title was readable.")
 				elseif not wanted or wanted == "OFF" then
 					repResults.Text = "Choose HERO or VILLAIN to scan nearby players."
 				end
 				task.wait(2)
+			end
+		end)
+		-- Reuse the game's Sphere Punch request against the nearest matching player.
+		task.spawn(function()
+			local lastFire = 0
+			while gui.Parent and isCurrent() do
+				local wanted = afkState.reputationTarget
+				if afkState.enabled and afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
+					local char = player.Character
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local root = char and char:FindFirstChild("HumanoidRootPart")
+					if hum and root and hum.Health > 0 and os.clock() - lastFire >= math.max(0.24, CONFIG.SKILL_DELAY) then
+						local bestPart, bestDistance
+						for _, other in ipairs(Players:GetPlayers()) do
+							if other ~= player and readPlayerReputation(other) == wanted then
+								local otherChar = other.Character
+								local otherHum = otherChar and otherChar:FindFirstChildOfClass("Humanoid")
+								local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+								if otherHum and otherHum.Health > 0 and otherRoot then
+									local distance = (root.Position - otherRoot.Position).Magnitude
+									if distance <= 250 and (not bestDistance or distance < bestDistance) then
+										bestPart, bestDistance = otherRoot, distance
+									end
+								end
+							end
+						end
+						if bestPart then
+							local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+							if remote and remote:IsA("RemoteEvent") then
+								lastFire = os.clock()
+								pcall(function() remote:FireServer({ "Skill_SpherePunch", bestPart.Position }) end)
+							end
+						end
+					end
+				end
+				task.wait(0.08)
 			end
 		end)
 	end
@@ -10288,24 +10343,36 @@ do
 		end
 	)
 
-	-- General continuous hopping, independent of player/reputation detection.
+	-- Reputation-aware hopping: if the selected side is absent for 20 seconds, rotate servers.
 	local continuousHopEnabled = false
 	local continuousHopNextAt = os.clock() + 60
-	makeToggleRow(settingsPage, 24, "🌐", "Auto Server Hop (continuous)",
-		"Automatically joins a different public server every 60 seconds. This does not search for or target specific players.",
+	local repSearchStartedAt = os.clock()
+	makeToggleRow(settingsPage, 24, "🌐", "Auto Server Hop (no target)",
+		"When HERO or VILLAIN is selected, hops after 20 seconds with no matching player. With tracker OFF, random hops every 60 seconds.",
 		false,
 		function(value)
 			continuousHopEnabled = value == true
 			continuousHopNextAt = os.clock() + 60
-			pushLog("Continuous Server Hop: " .. (continuousHopEnabled and "ON" or "OFF"))
+			repSearchStartedAt = os.clock()
+			afkState.lastReputationSeenAt = repSearchStartedAt
+			pushLog("Reputation-aware Server Hop: " .. (continuousHopEnabled and "ON" or "OFF"))
 		end
 	)
 	task.spawn(function()
 		while gui.Parent and isCurrent() do
 			task.wait(1)
-			if continuousHopEnabled and not hopping and os.clock() >= continuousHopNextAt then
-				continuousHopNextAt = os.clock() + 60
-				doHop("continuous random server rotation")
+			if continuousHopEnabled and not hopping then
+				local wanted = afkState.reputationTarget
+				if wanted and wanted ~= "OFF" then
+					local lastSeen = afkState.lastReputationSeenAt or repSearchStartedAt
+					if os.clock() - lastSeen >= 20 then
+						repSearchStartedAt = os.clock()
+						doHop("no " .. wanted .. " players found for 20 seconds")
+					end
+				elseif os.clock() >= continuousHopNextAt then
+					continuousHopNextAt = os.clock() + 60
+					doHop("continuous random server rotation")
+				end
 			end
 		end
 	end)
