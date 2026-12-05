@@ -3738,181 +3738,6 @@ do
 	if ok and asset then UI_ICONS.demon = asset end
 end
 
--- Anime eye (pure Frames, no image assets): looks around, blinks, and flares its slit pupil.
--- UI_ICONS.makeAnimeEye(parent, { Position, Size, AnchorPoint, ZIndex, Aspect, Transparency, RestLid, Name })
-function UI_ICONS.makeAnimeEye(parent, cfg)
-	cfg = cfg or {}
-	local z = cfg.ZIndex or 2
-	local alpha = cfg.Transparency or 0
-	local restLid = cfg.RestLid or 0.1
-	local DARK = Color3.fromRGB(24, 3, 10)
-
-	local root = makeInstance("Frame", {
-		Name = cfg.Name or "AnimeEye",
-		AnchorPoint = cfg.AnchorPoint or Vector2.new(0.5, 0.5),
-		Position = cfg.Position or UDim2.fromScale(0.5, 0.5),
-		Size = cfg.Size or UDim2.fromOffset(60, 0),
-		BackgroundTransparency = 1,
-		ZIndex = z,
-	}, parent)
-	makeInstance("UIAspectRatioConstraint", { AspectRatio = cfg.Aspect or 1.9 }, root)
-
-	-- soft red glow behind the eye
-	local glow = makeInstance("Frame", {
-		Name = "Glow",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1.22, 1.6),
-		BackgroundColor3 = Color3.fromRGB(255, 30, 60),
-		BackgroundTransparency = 0.86,
-		BorderSizePixel = 0,
-		ZIndex = z,
-	}, root)
-	makeInstance("UICorner", { CornerRadius = UDim.new(0.5, 0) }, glow)
-
-	local ball = makeInstance("Frame", {
-		Name = "Eyeball",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(250, 238, 240),
-		BackgroundTransparency = alpha,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		ZIndex = z + 1,
-	}, root)
-	makeInstance("UICorner", { CornerRadius = UDim.new(0.5, 0) }, ball)
-	makeInstance("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(205, 150, 160)),
-			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 244, 246)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(235, 200, 208)),
-		}),
-	}, ball)
-	local outline = makeInstance("UIStroke", {
-		Color = DARK,
-		Thickness = cfg.Stroke or 2,
-	}, ball)
-
-	-- iris: a circle as tall as the eye, crimson with a bright lower rim
-	local iris = makeInstance("Frame", {
-		Name = "Iris",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(230, 30, 55),
-		BorderSizePixel = 0,
-		ZIndex = z + 2,
-	}, ball)
-	makeInstance("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height }, iris)
-	makeInstance("UICorner", { CornerRadius = UDim.new(0.5, 0) }, iris)
-	makeInstance("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 0, 14)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(235, 28, 58)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 140, 128)),
-		}),
-	}, iris)
-	makeInstance("UIStroke", { Color = Color3.fromRGB(20, 0, 6), Thickness = 1.5 }, iris)
-
-	-- slit pupil
-	local pupil = makeInstance("Frame", {
-		Name = "Pupil",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.16, 0.62),
-		BackgroundColor3 = Color3.fromRGB(6, 0, 3),
-		BorderSizePixel = 0,
-		ZIndex = z + 3,
-	}, iris)
-	makeInstance("UICorner", { CornerRadius = UDim.new(0.5, 0) }, pupil)
-
-	-- anime highlights: fixed on the eyeball, so they stay put while the iris moves
-	local function shine(x, y, size, transparency)
-		local s = makeInstance("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(x, y),
-			Size = UDim2.fromScale(size, size),
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			BackgroundTransparency = transparency,
-			BorderSizePixel = 0,
-			ZIndex = z + 4,
-		}, ball)
-		makeInstance("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height }, s)
-		makeInstance("UICorner", { CornerRadius = UDim.new(0.5, 0) }, s)
-	end
-	shine(0.40, 0.30, 0.26, 0.05)
-	shine(0.60, 0.70, 0.12, 0.25)
-
-	-- eyelid (blinks by growing over the eye)
-	local lid = makeInstance("Frame", {
-		Name = "Lid",
-		Size = UDim2.fromScale(1, restLid),
-		BackgroundColor3 = DARK,
-		BorderSizePixel = 0,
-		ZIndex = z + 6,
-	}, ball)
-
-	-- sharp outer-corner lash
-	local wing = makeInstance("Frame", {
-		Name = "Lash",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromScale(0.94, 0.16),
-		Size = UDim2.fromScale(0.22, 0.12),
-		Rotation = -24,
-		BackgroundColor3 = DARK,
-		BorderSizePixel = 0,
-		ZIndex = z + 7,
-	}, root)
-	makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, wing)
-
-	local function blink()
-		tween(lid, TweenInfo.new(0.07, Enum.EasingStyle.Sine, Enum.EasingDirection.In), { Size = UDim2.fromScale(1, 1.05) })
-		task.wait(0.09)
-		if not root.Parent then return end
-		tween(lid, TweenInfo.new(0.13, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, restLid) })
-	end
-
-	task.spawn(function()
-		local rng = Random.new()
-		while root.Parent and isCurrent() do
-			task.wait(rng:NextNumber(1.1, 3.2))
-			if not root.Parent then break end
-			local w = math.max(root.AbsoluteSize.X, 1)
-			local h = math.max(root.AbsoluteSize.Y, 1)
-			local maxDx = math.max(0, (0.5 - (h / w) / 2) * 0.9)
-			local roll = rng:NextInteger(1, 10)
-			if roll <= 5 then
-				-- glance around, sometimes snapping back to center
-				local dx = rng:NextInteger(1, 4) == 1 and 0 or rng:NextNumber(-maxDx, maxDx)
-				local dy = rng:NextNumber(-0.05, 0.05)
-				tween(iris, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-					Position = UDim2.fromScale(0.5 + dx, 0.5 + dy),
-				})
-			elseif roll <= 8 then
-				blink()
-				if rng:NextInteger(1, 4) == 1 then
-					task.wait(0.1)
-					if root.Parent then blink() end
-				end
-			else
-				-- flare: pupil widens, outline and glow brighten, then settle
-				tween(pupil, TweenInfo.new(0.25, Enum.EasingStyle.Sine), { Size = UDim2.fromScale(0.34, 0.8) })
-				tween(outline, TweenInfo.new(0.25), { Color = Color3.fromRGB(255, 45, 75) })
-				tween(glow, TweenInfo.new(0.25), { BackgroundTransparency = 0.6 })
-				task.wait(0.9)
-				if not root.Parent then break end
-				tween(pupil, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { Size = UDim2.fromScale(0.16, 0.62) })
-				tween(outline, TweenInfo.new(0.5), { Color = DARK })
-				tween(glow, TweenInfo.new(0.5), { BackgroundTransparency = 0.86 })
-			end
-		end
-	end)
-
-	return root
-end
-
-
 -- Minimized Bubble: rounded square with a red border and the demon emblem (falls back to "DM" text)
 local bubbleSize = CONFIG.MINIMIZED_BUBBLE_SIZE
 local ryuIcon = makeInstance("TextButton", {
@@ -4259,16 +4084,6 @@ do
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 5, 42)),
 		}),
 	}, core)
-
-	-- Animated anime eye: main background only (not the bubble or header).
-	UI_ICONS.makeAnimeEye(vortex, {
-		Name = "BackgroundAnimeEye",
-		Position = UDim2.fromScale(0.5, 0.54),
-		Size = UDim2.fromScale(0.5, 0),
-		ZIndex = 2,
-		Stroke = 3,
-		Transparency = 0.12,
-	})
 
 	task.spawn(function()
 		local direction = 1
@@ -10243,7 +10058,6 @@ end)
 restoreCharBtn.MouseButton1Click:Connect(restoreOriginalCharacter)
 
 --// Spectate Player: the camera follows the selected player until you turn it off
-do -- isolate Spectate locals to stay below Luau's 200-register limit
 local spectatePlayer = nil
 local spectateConn = nil
 local setSpectateToggle = nil
@@ -10306,7 +10120,7 @@ local _, _, getSpectateChoice = makeSearchDropdownRow(
 	end
 )
 
-setSpectateToggle = select(2, makeToggleRow(
+local _, setSpectateRow = makeToggleRow(
 	settingsPage,
 	10,
 	"👁",
@@ -10325,8 +10139,8 @@ setSpectateToggle = select(2, makeToggleRow(
 			stopSpectate("Spectate: OFF")
 		end
 	end
-))
-end -- Spectate local scope
+)
+setSpectateToggle = setSpectateRow
 end -- scope: frees local slots (Lua limit is 200)
 
 local miniRow = makeInstance("Frame", {
