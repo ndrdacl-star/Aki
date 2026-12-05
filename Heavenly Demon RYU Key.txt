@@ -10243,6 +10243,7 @@ end)
 restoreCharBtn.MouseButton1Click:Connect(restoreOriginalCharacter)
 
 --// Spectate Player: the camera follows the selected player until you turn it off
+do -- isolate Spectate locals to stay below Luau's 200-register limit
 local spectatePlayer = nil
 local spectateConn = nil
 local setSpectateToggle = nil
@@ -10326,6 +10327,7 @@ local _, setSpectateRow = makeToggleRow(
 	end
 )
 setSpectateToggle = setSpectateRow
+end -- Spectate local scope
 end -- scope: frees local slots (Lua limit is 200)
 
 local miniRow = makeInstance("Frame", {
