@@ -4874,6 +4874,7 @@ do
 		}, afkPanel)
 		round(repResults, 7)
 		local repIndex = 1
+		local autoKillButton
 		afkState.autoKillEnabled = afkState.autoKillEnabled == true
 		afkState.setReputationTarget = function(target)
 			local index = table.find(repTargets, target)
@@ -4890,7 +4891,7 @@ do
 			autoKillButton.Text = "SPHERE AUTO KILL  •  " .. (afkState.autoKillEnabled and "ON" or "OFF")
 			autoKillButton.BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31)
 		end
-		local autoKillButton = makeInstance("TextButton", {
+		autoKillButton = makeInstance("TextButton", {
 			Name = "AFKReputationAutoKill", Position = UDim2.fromOffset(14, 378),
 			Size = UDim2.new(1, -28, 0, 26),
 			BackgroundColor3 = afkState.autoKillEnabled and C.pillOn or Color3.fromRGB(35, 27, 31),
@@ -5342,7 +5343,7 @@ local AUTOEXEC_DESC = "Queues a restart for the next server hop. Set AUTO_EXECUT
 local mainPage = pages["Dashboard"]
 -- Reputation targeting and Sphere Auto Kill are also available from the normal UI (AFK mode is not required).
 local reputationSideVillain = afkState.reputationTarget == "VILLAIN"
-makeToggleRow(mainPage, 4, "⚖", "Target Villain Reputation",
+makeToggleRow(mainPage, 5, "⚖", "Target Villain Reputation",
 	"OFF = HERO target; ON = VILLAIN target. Select the reputation side before enabling Sphere Auto Kill.",
 	reputationSideVillain, function(value)
 		reputationSideVillain = value == true
@@ -5351,7 +5352,7 @@ makeToggleRow(mainPage, 4, "⚖", "Target Villain Reputation",
 		end
 		pushLog("Reputation target: " .. (reputationSideVillain and "VILLAIN" or "HERO"))
 	end)
-makeToggleRow(mainPage, 5, "🎯", "Sphere Auto Kill",
+makeToggleRow(mainPage, 6, "🎯", "Sphere Auto Kill",
 	"Approaches the selected Hero/Villain target and uses Sphere Punch. Works with the normal UI; AFK mode is optional.",
 	afkState.autoKillEnabled == true, function(value)
 		if afkState.setAutoKillEnabled then afkState.setAutoKillEnabled(value) else afkState.autoKillEnabled = value == true end
