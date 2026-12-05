@@ -8343,6 +8343,399 @@ local WIKI_SECTIONS = {
 	}},
 }
 
+	local WIKI_IMAGE_CARDS = {
+		["Overview"] = {
+			{
+				Name = "Psychic Mountain",
+				Caption = "Full view of the mountain",
+				Description = "Tall cliffs with trees, a torii gate, a bridge and a glowing waterfall under a crescent moon.",
+				File = "d8d0609f",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Crescent Moon",
+				Caption = "Sky landmark",
+				Description = "A pale crescent moon circled by glowing rings. Its purpose is unconfirmed.",
+				File = "aaa9736f",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Sky Pillar",
+				Caption = "Landmark (unconfirmed name)",
+				Description = "A tall, narrow rock column rising from the sea to a cloud-like formation.",
+				File = "3e9b3a0d",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Cloud Top Pool",
+				Caption = "Landmark (unconfirmed name)",
+				Description = "A ring of clouds around a green platform with a bright cyan square.",
+				File = "418d36ef",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Cave Peak",
+				Caption = "Landmark (unconfirmed name)",
+				Description = "A pointed mountain in the sea with a cave opening at its base.",
+				File = "82e2b4c8",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "White Boulder",
+				Caption = "Landmark (unconfirmed use)",
+				Description = "A large pale rock on grassland near the shore.",
+				File = "85820440",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Volcano",
+				Caption = "Landmark",
+				Description = "A dark volcano with a red crater, surrounded by sea.",
+				File = "a69e775f",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Brick Building",
+				Caption = "Town location (unconfirmed use)",
+				Description = "A three-storey brick building with a lit glass entrance.",
+				File = "3cd033d6",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Wooden Entrance",
+				Caption = "Town location (unconfirmed use)",
+				Description = "A wooden doorway under a hanging lamp.",
+				File = "91a19acd",
+				Image = "rbxassetid://0",
+			},
+		},
+		["Skills"] = {
+			{
+				Name = "Flame Chains",
+				Caption = "Effect (unconfirmed name)",
+				Description = "Glowing orange chains crossed over a seated character.",
+				File = "3525a180",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "White Lock",
+				Caption = "Effect (unconfirmed name)",
+				Description = "A glowing white padlock held by dark chains.",
+				File = "f3d7b08e",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Shadow Chains",
+				Caption = "Effect (unconfirmed name)",
+				Description = "Black chains with purple energy and floating cubes.",
+				File = "d46045a5",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Green Lock",
+				Caption = "Effect (unconfirmed name)",
+				Description = "A bright keyhole symbol with yellow beams and a green aura.",
+				File = "f49538f9",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Cyan Orb",
+				Caption = "Orb (unconfirmed use)",
+				Description = "A cyan sphere inside a broken ring of energy.",
+				File = "10a504b0",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Sun Orb",
+				Caption = "Orb (unconfirmed use)",
+				Description = "A fiery orange sphere with rays of light.",
+				File = "2553ccb4",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Green Orb",
+				Caption = "Orb (unconfirmed use)",
+				Description = "A green sphere with a glowing white arc.",
+				File = "64d12652",
+				Image = "rbxassetid://0",
+			},
+		},
+		["NPCs"] = {
+			{
+				Name = "Bully",
+				Caption = "Tier 1 | Recommended: 65M TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "6f216805",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Gangster",
+				Caption = "Tier 2 | Recommended: 12B TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "97426723",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Crusher",
+				Caption = "Tier 3 | Recommended: 1.03T TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "dcc01716",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Scarface",
+				Caption = "Tier 4 | Recommended: 7.8T TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "7dbbb3b9",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "The Bolt",
+				Caption = "Tier 5 | Recommended: 420T TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "bcdcbb9c",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Primal",
+				Caption = "Tier 6 | Recommended: 41.5Qa TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "eb257326",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Rogue",
+				Caption = "Tier 7 | Recommended: 21.5Qi TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "69712a20",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Slayer",
+				Caption = "Tier 8 | Recommended: 490Qi TP",
+				Description = "Drop rate shown: Shard 80%, Armor 20% (x2).",
+				File = "d5bacd2a",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Shard Collector",
+				Caption = "NPC",
+				Description = "A dark winged figure with red glow, standing on a path between benches.",
+				File = "6c1c40b4",
+				Image = "rbxassetid://0",
+			},
+		},
+		["Training Areas"] = {
+			{
+				Name = "Psychic Ledge Tree",
+				Caption = "Requires 1M+ Psychic Power",
+				Description = "A small tree with a red glow on a grass ledge.",
+				File = "1b9dd2af",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Glow Tree",
+				Caption = "Requires 1B+ Psychic Power",
+				Description = "A tree with a yellow-green glow on a cliff ledge.",
+				File = "5ba6b040",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Bridge",
+				Caption = "Requires 1T+ Psychic Power",
+				Description = "An orange wooden bridge between cliff walls.",
+				File = "5937935e",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Lantern Tree",
+				Caption = "Requires 100Qa+ Psychic Power",
+				Description = "A tall tree beside a small glowing lantern.",
+				File = "2f63dbcc",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Yin Yang Tree",
+				Caption = "Requires 10Qi+ Psychic Power",
+				Description = "A large tree beside a yin yang symbol.",
+				File = "d5257c7e",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Golden Tree",
+				Caption = "Requires 1Sx+ Psychic Power",
+				Description = "A tree with bright golden leaves.",
+				File = "d26b42fb",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Stone Head Tree",
+				Caption = "Requires 250Sx+ Psychic Power",
+				Description = "A dark tree beside a stone head with a purple glow.",
+				File = "c7892b07",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Psychic Torii Gate",
+				Caption = "Requires 60Sp+ Psychic Power",
+				Description = "A red torii gate framing a glowing energy ring.",
+				File = "0af17690",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Ice Bath",
+				Caption = "Requires 100+ Body Toughness",
+				Description = "A tub of icy cyan water on a wooden floor.",
+				File = "10662b46",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Green Gas Chamber",
+				Caption = "Requires 1B+ Body Toughness",
+				Description = "A red-walled room filled with green gas.",
+				File = "15cd2477",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Green Acid Pool",
+				Caption = "Requires 100B+ Body Toughness",
+				Description = "A glowing green pool in a red-walled room.",
+				File = "5aed15ee",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Lava Pool",
+				Caption = "Requires 10T+ Body Toughness",
+				Description = "A molten red pool in a red-walled room.",
+				File = "8100fcd9",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Fire Pit",
+				Caption = "Requirement not shown",
+				Description = "A burning pit inside a brick room.",
+				File = "3b9e93a1",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Trampoline Room",
+				Caption = "Use unconfirmed",
+				Description = "A room with round trampolines and lounge chairs.",
+				File = "4c6f5991",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Glowing Waterfall",
+				Caption = "Requirement not shown",
+				Description = "A bright cyan waterfall running down the cliffs.",
+				File = "6c836dcb",
+				Image = "rbxassetid://0",
+			},
+		},
+		["Weights"] = {
+			{
+				Name = "Stone Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Grey stone plates on a dark bar.",
+				File = "19080371",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Orange Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Bronze plates with glowing orange bands.",
+				File = "933cedad",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Red Aura Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Red patterned blocks with a red aura.",
+				File = "fb15e33b",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "White Glow Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Radiant white plates with a swirling glow.",
+				File = "f1ba0c9c",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Lava Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Black and gold plates with molten cores.",
+				File = "2fdc608d",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Purple Lightning Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Neon purple plates crackling with lightning.",
+				File = "466d768f",
+				Image = "rbxassetid://0",
+			},
+			{
+				Name = "Blue Vortex Barbell",
+				Caption = "Name and requirement unconfirmed",
+				Description = "Electric blue plates inside dark vortexes.",
+				File = "eafe56dc",
+				Image = "rbxassetid://0",
+			},
+		},
+		["Quests"] = {
+			{
+				Name = "Quest Details",
+				Caption = "Not yet available",
+				Description = "No quest objectives or rewards were provided. Add confirmed quests here.",
+			},
+		},
+		["Progression"] = {
+			{
+				Name = "Psychic Power Path",
+				Caption = "Training spot requirements",
+				Description = "1M > 1B > 1T > 100Qa > 10Qi > 1Sx > 250Sx > 60Sp",
+			},
+			{
+				Name = "Body Toughness Path",
+				Caption = "Training spot requirements",
+				Description = "100 (Ice Bath) > 1B (Green Gas) > 100B (Acid Pool) > 10T (Lava Pool)",
+			},
+			{
+				Name = "Enemy Path",
+				Caption = "Recommended TP by tier",
+				Description = "1. Bully 65M\n2. Gangster 12B\n3. Crusher 1.03T\n4. Scarface 7.8T\n5. The Bolt 420T\n6. Primal 41.5Qa\n7. Rogue 21.5Qi\n8. Slayer 490Qi",
+			},
+		},
+		["Shop"] = {
+			{
+				Name = "Shop Keeper",
+				Caption = "Shop NPC",
+				Description = "Stands behind the shop counter. Items and prices are not shown.",
+				File = "a61e0566",
+				Image = "rbxassetid://0",
+			},
+		},
+		["Guides"] = {
+			{
+				Name = "Check Requirements",
+				Caption = "Training areas",
+				Description = "Match your stat to the requirement shown above a training spot before using it.",
+			},
+			{
+				Name = "Pick Your Fight",
+				Caption = "Enemies",
+				Description = "Compare your TP with an enemy's recommended TP in the NPC Directory.",
+			},
+			{
+				Name = "Number Suffixes",
+				Caption = "Smallest to largest",
+				Description = "M, B, T, Qa, Qi, Sx, Sp",
+			},
+		},
+	}
+
+
 local wikiSearchBox = makeInstance("TextBox", {
 	LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = C.card,
 	Text = "", PlaceholderText = "Search skills, NPCs, areas, weights...",
@@ -8448,6 +8841,51 @@ local function renderWikiSection(filterText)
 		}, card)
 	end
 	addCard(selected.Icon .. "  " .. selected.Title, selected.Description, 1, selected.Icon)
+
+	-- Screenshot gallery from the modular RyuHubWiki add-on.
+	-- Replace each rbxassetid://0 placeholder after the matching image is uploaded to Roblox.
+	local imageOrder = 2
+	for _, imageEntry in ipairs(WIKI_IMAGE_CARDS[selected.Key] or {}) do
+		local searchable = (imageEntry.Name or "") .. " " .. (imageEntry.Caption or "") .. " " .. (imageEntry.Description or "")
+		if q == "" or string.find(string.lower(searchable .. " " .. selected.Title), q, 1, true) then
+			shown += 1
+			local imageCard = makeInstance("Frame", {
+				LayoutOrder = imageOrder, Size = UDim2.new(1, 0, 0, 166),
+				BackgroundColor3 = C.card, BackgroundTransparency = 0.04, BorderSizePixel = 0,
+			}, wikiEntriesHolder)
+			round(imageCard, 12)
+			border(imageCard, C.accent, 1, 0.45)
+			local preview = makeInstance("ImageLabel", {
+				Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 94),
+				BackgroundColor3 = C.accentSoft, BorderSizePixel = 0,
+				Image = imageEntry.Image or "", ScaleType = Enum.ScaleType.Fit,
+			}, imageCard)
+			round(preview, 9)
+			if not imageEntry.Image or imageEntry.Image == "rbxassetid://0" then
+				makeInstance("TextLabel", {
+					Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+					Text = "IMAGE SLOT  •  " .. tostring(imageEntry.File or "ASSET ID NEEDED"),
+					TextColor3 = C.sub, TextSize = 10, Font = Enum.Font.GothamBold,
+					TextWrapped = true,
+				}, preview)
+			end
+			makeInstance("TextLabel", {
+				Position = UDim2.fromOffset(10, 108), Size = UDim2.new(1, -20, 0, 18),
+				BackgroundTransparency = 1, Text = imageEntry.Name or "Wiki image",
+				TextColor3 = C.text, TextSize = 11, Font = Enum.Font.GothamBold,
+				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			}, imageCard)
+			makeInstance("TextLabel", {
+				Position = UDim2.fromOffset(10, 127), Size = UDim2.new(1, -20, 0, 30),
+				BackgroundTransparency = 1,
+				Text = tostring(imageEntry.Caption or "") .. (imageEntry.Description and ("  •  " .. imageEntry.Description) or ""),
+				TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.Gotham,
+				TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			}, imageCard)
+			imageOrder += 1
+		end
+	end
 	for i, item in ipairs(selected.Items) do
 		addCard(item[1], item[2], i + 1, selected.Icon)
 	end
@@ -8468,7 +8906,7 @@ local function renderWikiSection(filterText)
 	}, linkCard)
 	round(openBtn, 9)
 	openBtn.MouseButton1Click:Connect(function() openWikiPage(selected.Url) end)
-	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(48, shown * 72 + 48))
+	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(48, shown * 172 + 48))
 end
 
 for i, section in ipairs(WIKI_SECTIONS) do
