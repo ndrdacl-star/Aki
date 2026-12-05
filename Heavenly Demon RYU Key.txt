@@ -10325,7 +10325,7 @@ setSpectateToggle = select(2, makeToggleRow(
 			stopSpectate("Spectate: OFF")
 		end
 	end
-)
+))
 end -- Spectate local scope
 end -- scope: frees local slots (Lua limit is 200)
 
