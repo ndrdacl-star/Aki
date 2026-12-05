@@ -6487,22 +6487,31 @@ do
 
 				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
 					if w.Tool and tool and not held then
-						-- Clear the previous weight tool before swapping, then confirm the new
-						-- tool actually reached Character. Sending the request too early caused
-						-- repeated swaps to race the equip transition.
-						pcall(function() hum:UnequipTools() end)
-						task.wait(0.05)
-						for attempt = 1, 2 do
-							pcall(function() hum:EquipTool(tool) end)
-							local equipDeadline = os.clock() + 1.0
-							repeat
-								task.wait(0.05)
-							until tool.Parent == char or os.clock() >= equipDeadline or player.Character ~= char
-							if tool.Parent == char then break end
-							if attempt == 1 and player.Character == char then
-								pcall(function() hum:UnequipTools() end)
-								task.wait(0.1)
+						-- Humanoid:EquipTool handles the one-tool handoff itself. Avoid
+						-- UnequipTools here: clearing the hand first creates an extra gap
+						-- and can race the next equip when Fist and BT alternate quickly.
+						local equipped = false
+						for attempt = 1, 3 do
+							if player.Character ~= char or hum.Health <= 0 then break end
+							local backpack = player:FindFirstChild("Backpack")
+							local currentTool = char:FindFirstChild(w.Tool)
+								or (backpack and backpack:FindFirstChild(w.Tool))
+							if currentTool and currentTool:IsA("Tool") then
+								pcall(function() hum:EquipTool(currentTool) end)
+								local equipDeadline = os.clock() + 1.25
+								repeat
+									task.wait(0.04)
+								until currentTool.Parent == char or os.clock() >= equipDeadline or player.Character ~= char
+								if currentTool.Parent == char then
+									tool = currentTool
+									equipped = true
+									break
+								end
 							end
+							if not equipped and attempt < 3 then task.wait(0.08 * attempt) end
+						end
+						if not equipped then
+							pushLog(w.Label .. " equip retry needed")
 						end
 					end
 
