@@ -4683,6 +4683,50 @@ do
 		ZIndex = 9011,
 	}, afkPanel)
 
+	local afkMinimized = false
+	local afkCompactToggle = makeInstance("TextButton", {
+		Name = "AFKMonitorCompact",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 54),
+		Size = UDim2.fromOffset(154, 34),
+		BackgroundColor3 = Color3.fromRGB(13, 13, 16),
+		AutoButtonColor = false,
+		Text = "AFK MONITOR  •  OPEN",
+		TextColor3 = C.accent,
+		TextSize = 10,
+		Font = Enum.Font.GothamBlack,
+		Visible = false,
+		ZIndex = 9018,
+	}, gui)
+	round(afkCompactToggle, 9)
+	border(afkCompactToggle, C.accent, 1.2, 0.05)
+
+	local afkMinimizeButton = makeInstance("TextButton", {
+		Name = "AFKMonitorMinimize",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 10),
+		Size = UDim2.fromOffset(28, 24),
+		BackgroundColor3 = Color3.fromRGB(42, 42, 48),
+		AutoButtonColor = false,
+		Text = "—",
+		TextColor3 = C.text,
+		TextSize = 16,
+		Font = Enum.Font.GothamBlack,
+		ZIndex = 9016,
+	}, afkPanel)
+	round(afkMinimizeButton, 6)
+	afkMinimizeButton.MouseButton1Click:Connect(function()
+		afkMinimized = true
+		afkPanel.Visible = false
+		afkCompactToggle.Visible = afkState.enabled
+	end)
+	afkCompactToggle.MouseButton1Click:Connect(function()
+		afkMinimized = false
+		afkPanel.Visible = afkState.enabled
+		afkCompactToggle.Visible = false
+	end)
+
+	local afkIsMobile = UserInputService.TouchEnabled
 	local afkRunStatus = makeInstance("TextLabel", {
 		Position = UDim2.fromOffset(14, 40),
 		Size = UDim2.new(1, -28, 0, 20),
@@ -4795,10 +4839,16 @@ do
 	local function setAfkMode(enabled)
 		afkState.enabled = enabled == true
 		afkOverlay.Visible = afkState.enabled
-		afkPanel.Visible = afkState.enabled
+		afkPanel.Visible = afkState.enabled and not afkMinimized
 		afkToggle.Visible = afkState.enabled
+		afkCompactToggle.Visible = afkState.enabled and afkMinimized
 		win.Visible = not afkState.enabled
 		if afkState.enabled then
+			if afkIsMobile then
+				afkMinimized = true
+				afkPanel.Visible = false
+				afkCompactToggle.Visible = true
+			end
 			afkToggle.Text = "AFK MODE  •  ON"
 			afkRunStatus.Text = "AFK MODE ACTIVE  •  MONITOR VISIBLE"
 			pushLog("AFK Mode enabled")
