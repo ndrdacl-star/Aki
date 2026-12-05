@@ -4782,7 +4782,7 @@ do
 		if afkState.modes.QUESTS then table.insert(selected, "MAIN QUESTS") end
 		if afkState.autoProgression then table.insert(selected, "AUTO PROGRESSION") end
 		afkModeStatus.Text = #selected > 0
-			and ("SELECTED: " .. table.concat(selected, "  •  ") .. "\nAutomation connection is the next implementation stage.")
+			and ("SELECTED: " .. table.concat(selected, "  •  ") .. "\nAFK automation will use the hub's existing farm systems.")
 			or "No farming goals selected yet."
 	end
 
@@ -4863,9 +4863,14 @@ do
 		setAfkMode(false)
 	end)
 
-	-- Expose the single transition function for the next AFK implementation stages.
+	-- Expose AFK UI status so the automation controller can report its current task.
 	afkState.setEnabled = setAfkMode
 	afkState.refresh = refreshAfkModes
+	afkState.setStatus = function(message)
+		if afkRunStatus and afkRunStatus.Parent then
+			afkRunStatus.Text = tostring(message or "AFK MODE ACTIVE")
+		end
+	end
 
 	makeToggleRow(pages["Main"], 4, "🌙", "AFK Auto Progression",
 		"Hides the main UI and opens the black-screen AFK monitor. Farming automation will be connected in the next stages.",
@@ -11871,6 +11876,91 @@ stopAllFarming = function()
 	QUEST_API.statReady = false
 	QUEST_API.npcReady = false
 	pushLog("STOP ALL: farming automation stopped")
+end
+
+--// AFK MODE AUTOMATION BRIDGE (Stage 2)
+-- Reuses the existing farm controllers; this loop never creates duplicate farming loops.
+do
+	local runtime = { active = false, previous = nil, lastMode = nil }
+	task.spawn(function()
+		local function applyQuest(on)
+			setFarmToggle("AUTO_SATH_QUEST", on)
+		end
+		local function setNpc(on)
+			if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end
+		end
+		local function setStats(on)
+			if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end
+		end
+		local function report(message)
+			local state = genv.RYU_HUB_AFK_STATE
+			if state and state.setStatus then pcall(state.setStatus, message) end
+		end
+		while gui.Parent and isCurrent() do
+			local state = genv.RYU_HUB_AFK_STATE
+			if state and state.enabled then
+				if not runtime.active then
+					runtime.active = true
+					runtime.previous = {
+						quest = CONFIG.AUTO_SATH_QUEST,
+						npc = npcFarmEnabled,
+						stats = statFarmEnabled,
+						ms = CONFIG.AUTO_FARM_MS,
+						jf = CONFIG.AUTO_FARM_JF,
+					}
+					stopAllRequested = false
+					pushLog("AFK automation controller started")
+				end
+				local wantsQuest = state.autoProgression == true or (state.modes and state.modes.QUESTS == true)
+				local wantsNpc = not wantsQuest and state.modes and state.modes.NPC == true
+				local wantsStats = not wantsQuest and not wantsNpc and state.modes and state.modes.STATS == true
+				local mode = wantsQuest and (state.autoProgression and "AUTO PROGRESSION" or "MAIN QUESTS")
+					or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
+				if runtime.lastMode ~= mode then
+					runtime.lastMode = mode
+					pushLog("AFK goal: " .. mode)
+				end
+				if wantsQuest then
+					-- Sath's existing quest controller chooses the correct stat/NPC action per objective.
+					applyQuest(true)
+					report(state.autoProgression
+						and "AFK ACTIVE  •  AUTO PROGRESSION: MAIN QUESTS"
+						or "AFK ACTIVE  •  MAIN QUESTS")
+				elseif wantsNpc then
+					applyQuest(false)
+					setStats(false)
+					CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+					setNpc(true)
+					report("AFK ACTIVE  •  NPC FARMING")
+				elseif wantsStats then
+					applyQuest(false)
+					setNpc(false)
+					setStats(true)
+					report("AFK ACTIVE  •  STATS FARMING")
+				else
+					applyQuest(false)
+					setNpc(false)
+					setStats(false)
+					CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+					report("AFK ACTIVE  •  IDLE — SELECT A GOAL")
+				end
+			else
+				if runtime.active then
+					local previous = runtime.previous or {}
+					applyQuest(previous.quest == true)
+					setNpc(previous.npc == true)
+					setStats(previous.stats == true)
+					setFarmToggle("FARM_MS", previous.ms == true)
+					setFarmToggle("FARM_JF", previous.jf == true)
+					runtime.active = false
+					runtime.previous = nil
+					runtime.lastMode = nil
+					pushLog("AFK automation stopped; previous farm settings restored")
+				end
+			end
+			task.wait(0.8)
+		end
+	end)
 end
 
 if pendingResume then
