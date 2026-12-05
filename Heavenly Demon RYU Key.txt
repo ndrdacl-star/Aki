@@ -6455,10 +6455,19 @@ do
 	)
 	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
+	-- Tick-driven state machine: never waits inside a stat's tick window. The active
+	-- weight stays equipped until its own stat increases, then the next weight is handed off.
 	task.spawn(function()
-		local cycleIndex = 0
+		local cycleIndex, activeKey = 0, nil
+		local activeChar, activeBaseline, activeSince = nil, nil, 0
 		local pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
 		local cycleOrder = { "Leg", "Fist", "BT" }
+
+		local function clearActive()
+			activeKey, activeChar, activeBaseline, activeSince = nil, nil, nil, 0
+			pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+		end
+
 		while true do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -6472,104 +6481,88 @@ do
 				end
 			end
 
-			if #enabled == 0 then
-				cycleIndex = 0
-				task.wait(0.25)
-			elseif char and hum and hum.Health > 0 and not travelling then
-				cycleIndex = (cycleIndex % #enabled) + 1
-				local key = enabled[cycleIndex]
-				local w = weights[key]
-				local tool, held = nil, true
-				if w.Tool then
-					held = char:FindFirstChild(w.Tool)
-					local backpack = player:FindFirstChild("Backpack")
-					tool = held or (backpack and backpack:FindFirstChild(w.Tool))
+			if #enabled == 0 or not char or not hum or hum.Health <= 0 or travelling then
+				clearActive()
+				if #enabled == 0 then cycleIndex = 0 end
+				task.wait(0.1)
+			else
+				local activeStillEnabled = false
+				for _, key in ipairs(enabled) do
+					if key == activeKey then activeStillEnabled = true break end
+				end
+				if not activeStillEnabled or activeChar ~= char then
+					clearActive()
+					cycleIndex = (cycleIndex % #enabled) + 1
+					activeKey = enabled[cycleIndex]
+					activeChar = char
 				end
 
-				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
-					if w.Tool and tool and not held then
-						-- Fire the equip request immediately and let Roblox complete the
-						-- handoff asynchronously. Keep this weight selected while pending,
-						-- rather than toggling back and forth during the equip transition.
-						if pendingEquipKey ~= key or pendingEquipTool ~= tool then
-							pendingEquipKey, pendingEquipTool, pendingEquipAt = key, tool, os.clock()
-							pcall(function() hum:EquipTool(tool) end)
-						elseif os.clock() - pendingEquipAt >= 0.75 then
-							pendingEquipAt = os.clock()
-							pcall(function() hum:EquipTool(tool) end)
-						end
-						if tool.Parent == char then
-							pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-						end
-					end
+				local key = activeKey
+				local w = weights[key]
+				local tool, isHeld = nil, true
+				if w.Tool then
+					local backpack = player:FindFirstChild("Backpack")
+					tool = char:FindFirstChild(w.Tool) or (backpack and backpack:FindFirstChild(w.Tool))
+					isHeld = tool ~= nil and tool.Parent == char
+				end
 
-					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					if remote and (not w.Tool or (tool and tool.Parent == char)) then
-						if pendingEquipKey == key then
-							pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-						end
+				if w.Tool and tool and not isHeld then
+					if pendingEquipKey ~= key or pendingEquipTool ~= tool then
+						pendingEquipKey, pendingEquipTool, pendingEquipAt = key, tool, os.clock()
+						pcall(function() hum:EquipTool(tool) end)
+					elseif os.clock() - pendingEquipAt >= 0.35 then
+						pendingEquipAt = os.clock()
+						pcall(function() hum:EquipTool(tool) end)
+					end
+				elseif w.Tool and not tool then
+					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+				end
+
+				if (not w.Tool or isHeld) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
+					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+					local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+					if remote and remote:IsA("RemoteEvent") then
 						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
 						local previous = requestedFor[key]
 						if not previous or previous.Character ~= char or previous.Number ~= n then
 							remote:FireServer({ w.Request, n })
 							requestedFor[key] = { Character = char, Number = n }
 							pushLog(w.Label .. " " .. n .. " selected")
+							activeBaseline = nil
 						end
 
 						if key == "Fist" or key == "BT" then
 							local statKey = key == "Fist" and "FS" or "BT"
-							local baseline = readPlayerStatValue(statKey)
-							local activeStarted = os.clock()
-							local tickFound = false
-							local maxWait = tickIntervals[key] and math.clamp(tickIntervals[key] * 2.5, 1.5, 5) or 4
-							while os.clock() - activeStarted < maxWait do
-								if player.Character ~= char or not CONFIG.WEIGHT_GRIND or not CONFIG[w.Config] then break end
-								local selectedNow = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
-								if selectedNow ~= n then
-									remote:FireServer({ w.Request, selectedNow })
-									n = selectedNow
-									requestedFor[key] = { Character = char, Number = n }
-									pushLog(w.Label .. " " .. n .. " selected")
+							local current = tonumber(readPlayerStatValue(statKey)) or 0
+							if activeBaseline == nil then
+								activeBaseline, activeSince = current, os.clock()
+							elseif current > activeBaseline then
+								local now = os.clock()
+								local elapsed = math.max(0.05, now - activeSince)
+								if tickIntervals[key] then
+									tickIntervals[key] = tickIntervals[key] * 0.65 + elapsed * 0.35
+								else
+									tickIntervals[key] = elapsed
 								end
-								local current = readPlayerStatValue(statKey)
-								if current > baseline then
-									local now = os.clock()
-									local elapsed = math.max(0.05, now - activeStarted)
-									if tickIntervals[key] then
-										tickIntervals[key] = tickIntervals[key] * 0.5 + elapsed * 0.5
-									else
-										tickIntervals[key] = elapsed
-									end
-									pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
-										tickFound = true
-									break
-								end
-								task.wait(0.05)
-							end
-							if not tickFound then
-								-- No gain observed: retain a bounded retry so a missing tool/stat
-								-- cannot freeze the other enabled training weight.
-								task.wait(0.1)
+								pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
+								activeBaseline, activeSince = current, now
+								cycleIndex = (cycleIndex % #enabled) + 1
+								activeKey = nil
 							end
 						else
-							task.wait(0.65)
+							-- Leg weight has no matching FS/BT stat tick watcher.
+							if activeSince == 0 then activeSince = os.clock() end
+							if os.clock() - activeSince >= 0.65 then
+								cycleIndex = (cycleIndex % #enabled) + 1
+								activeKey = nil
+							end
 						end
-					else
-						-- Yield briefly without advancing the rotation while the tool moves.
-						if pendingEquipKey == key then cycleIndex = cycleIndex - 1 end
-						task.wait(0.03)
-					end
-				else
-					task.wait(0.25)
 				end
-			else
-					task.wait(0.25)
+				task.wait(0.025)
 			end
 		end
-
 	end)
 end
-
 --// 5b. DEATH TRAINING (BT ladder: survive each spot for N seconds, then step up while HP allows)
 do
 	local statsPage = pages["Stat Farming"]
