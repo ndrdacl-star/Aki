@@ -3861,8 +3861,8 @@ do
 			Name = "DemonEye" .. i,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(x, 0.5),
-			Size = UDim2.fromScale(0.43, 0.58),
-			BackgroundColor3 = Color3.fromRGB(255, 225, 228),
+			Size = UDim2.fromScale(0.43, 0.24),
+			BackgroundColor3 = Color3.fromRGB(24, 0, 7),
 			BorderSizePixel = 0,
 			Rotation = i == 1 and -9 or 9,
 			ZIndex = 411,
@@ -3876,8 +3876,8 @@ do
 		local iris = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.55),
-			Size = UDim2.fromScale(0.55, 0.82),
-			BackgroundColor3 = Color3.fromRGB(225, 12, 43),
+			Size = UDim2.fromScale(0.13, 0.92),
+			BackgroundColor3 = Color3.fromRGB(255, 18, 55),
 			BorderSizePixel = 0,
 			ZIndex = 412,
 		}, eye)
@@ -3889,8 +3889,8 @@ do
 		local pupil = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.2, 0.78),
-			BackgroundColor3 = Color3.fromRGB(12, 0, 5),
+			Size = UDim2.fromScale(0.24, 0.96),
+			BackgroundColor3 = Color3.fromRGB(8, 0, 3),
 			BorderSizePixel = 0,
 			ZIndex = 413,
 		}, iris)
@@ -3898,8 +3898,8 @@ do
 		makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.32, 0.25),
-			Size = UDim2.fromScale(0.16, 0.16),
-			BackgroundColor3 = Color3.new(1, 1, 1),
+			Size = UDim2.fromScale(0.10, 0.12),
+			BackgroundColor3 = Color3.fromRGB(255, 190, 195),
 			BorderSizePixel = 0,
 			ZIndex = 414,
 		}, iris)
@@ -4088,8 +4088,8 @@ do
 		local eye = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(i == 1 and 0.27 or 0.73, 0.5),
-			Size = UDim2.fromScale(0.43, 0.58),
-			BackgroundColor3 = Color3.fromRGB(95, 4, 22),
+			Size = UDim2.fromScale(0.43, 0.20),
+			BackgroundColor3 = Color3.fromRGB(30, 0, 8),
 			BackgroundTransparency = 0.18,
 			BorderSizePixel = 0,
 			Rotation = i == 1 and -8 or 8,
@@ -4100,8 +4100,8 @@ do
 		local iris = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.55),
-			Size = UDim2.fromScale(0.52, 0.8),
-			BackgroundColor3 = Color3.fromRGB(235, 12, 45),
+			Size = UDim2.fromScale(0.12, 0.94),
+			BackgroundColor3 = Color3.fromRGB(235, 8, 42),
 			BorderSizePixel = 0,
 			ZIndex = 1,
 		}, eye)
@@ -4109,7 +4109,7 @@ do
 		local pupil = makeInstance("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.2, 0.78),
+			Size = UDim2.fromScale(0.22, 0.96),
 			BackgroundColor3 = Color3.fromRGB(5, 0, 3),
 			BorderSizePixel = 0,
 			ZIndex = 1,
