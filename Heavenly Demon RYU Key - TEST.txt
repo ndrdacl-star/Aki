@@ -14,16 +14,10 @@ local TeleportService = game:GetService("TeleportService")
 
 local player = Players.LocalPlayer
 
--- Single-instance guard: detect the old UI through executor globals and PlayerGui.
+-- Single-instance guard (needed because Auto Execute re-runs this script)
 local genv = (type(getgenv) == "function" and getgenv()) or _G
-local earlyPlayerGui = player:FindFirstChildOfClass("PlayerGui")
-local previousGui = genv.RYU_HUB_GUI
-if not (previousGui and previousGui.Parent) then
-	previousGui = earlyPlayerGui and earlyPlayerGui:FindFirstChild("RYUHubUI")
-end
-genv.RYU_HUB_WAS_REEXECUTED = previousGui ~= nil and previousGui.Parent ~= nil
-if genv.RYU_HUB_WAS_REEXECUTED then
-	pcall(function() previousGui:Destroy() end)
+if genv.RYU_HUB_GUI and genv.RYU_HUB_GUI.Parent then
+	pcall(function() genv.RYU_HUB_GUI:Destroy() end)
 end
 local instanceToken = {}
 genv.RYU_HUB_TOKEN = instanceToken
@@ -86,11 +80,8 @@ local CONFIG = {
 	},
 	LEG_WEIGHT_NUMBER     = 1,     -- 1..9, sent with EquipWeight_Request
 	BT_WEIGHT_NUMBER      = 1,     -- 1..4, sent with BTWeight_Request
-	GRIND_WEIGHT          = "None", -- legacy setting retained for saved-config migration
+	GRIND_WEIGHT          = "None", -- weight to grind with: "None", "Leg", "Fist" or "BT"
 	WEIGHT_GRIND          = false,
-	GRIND_LEG_WEIGHT      = false,
-	GRIND_FIST_WEIGHT     = false,
-	GRIND_BT_WEIGHT       = false,
 	FIST_WEIGHT_NUMBER    = 1,     -- 1..7, sent with FistWeight_Request
 	AUTO_HOP_COUNT_ENABLED = false, -- hop when the server has this many players
 	HOP_IF_PLAYERS        = 25,
@@ -111,7 +102,7 @@ local CONFIG = {
 	AUTO_RESUME_ENABLED   = true,             -- on rejoin: re-enable farms + teleport back
 
 	-- Decal ID: 12657083040
-	BACKGROUND_IMAGE      = "rbxassetid://80696104636063",
+	BACKGROUND_IMAGE      = "rbxthumb://type=Asset&id=140365223312854&w=420&h=420",
 	MINIMIZED_LOGO_IMAGE  = "rbxthumb://type=Asset&id=140365223312854&w=150&h=150",
 	MINIMIZED_BUBBLE_SIZE = 50,
 	BG_TRANSPARENCY       = 0,    -- 0 = solid window, 1 = fully see-through (slider in Settings)
@@ -630,7 +621,11 @@ local function runKeyGate()
 	local function verifyKey()
 		if busy or verified then return end
 		local key = (string.gsub(keyBox.Text, "%s+", ""))
-		if key ~= "" and not string.match(key, "^RYU%-%w%w%w%w%-%w%w%w%w%-%w%w%w%w$") then
+		if key == "" then
+			setStatus("Enter your key first.", COLOR_ERROR)
+			return
+		end
+		if not string.match(key, "^RYU%-%w%w%w%w%-%w%w%w%w%-%w%w%w%w$") then
 			setStatus("Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.", COLOR_ERROR)
 			return
 		end
@@ -656,10 +651,9 @@ local function runKeyGate()
 				return
 			end
 			keyBox.Text = ""
-			-- The server now remembers 24-hour access by Roblox UserId; the key is only needed once.
-			if key ~= "" then pcall(function() writefile(KEY_FILE, key) end) end
-			setStatus(data.permanent and "Permanent key accepted. Loading RYU HUB..." or "24-hour access active. Loading RYU HUB...", COLOR_OK)
-			genv.RYU_HUB_KEY_STATUS = data.permanent and "PERMANENT ACCESS" or "24-HOUR ACCESS"
+			-- the server checks it again next run, so only permanent keys keep working
+			pcall(function() writefile(KEY_FILE, key) end)
+			setStatus("Key accepted. Loading RYU HUB...", COLOR_OK)
 			verified = true
 		end)
 	end
@@ -673,13 +667,13 @@ local function runKeyGate()
 		closed = true
 	end)
 
-	-- Check the server-side 24-hour entitlement on every launch, even if the local key file is missing.
+	-- A saved key is checked with the server again on every run
 	local savedKey = readSavedKey()
 	if savedKey then
 		keyBox.Text = savedKey
 		usingSaved = true
+		verifyKey()
 	end
-	verifyKey()
 
 	-- Hold the rest of the script here (this yields, so the game and this window stay responsive)
 	while not verified and alive() do
@@ -3400,9 +3394,6 @@ local function collectConfig()
 		BT_WEIGHT_NUMBER = CONFIG.BT_WEIGHT_NUMBER,
 		GRIND_WEIGHT = CONFIG.GRIND_WEIGHT,
 		WEIGHT_GRIND = CONFIG.WEIGHT_GRIND,
-		GRIND_LEG_WEIGHT = CONFIG.GRIND_LEG_WEIGHT,
-		GRIND_FIST_WEIGHT = CONFIG.GRIND_FIST_WEIGHT,
-		GRIND_BT_WEIGHT = CONFIG.GRIND_BT_WEIGHT,
 		FIST_WEIGHT_NUMBER = CONFIG.FIST_WEIGHT_NUMBER,
 		BG_TRANSPARENCY = CONFIG.BG_TRANSPARENCY,
 		AUTO_HOP_COUNT_ENABLED = CONFIG.AUTO_HOP_COUNT_ENABLED,
@@ -3529,17 +3520,6 @@ local function loadConfig()
 		CONFIG.GRIND_WEIGHT = data.GRIND_WEIGHT
 	end
 	CONFIG.WEIGHT_GRIND = bool("WEIGHT_GRIND", CONFIG.WEIGHT_GRIND)
-	local hasNewWeightModes = data.GRIND_LEG_WEIGHT ~= nil or data.GRIND_FIST_WEIGHT ~= nil or data.GRIND_BT_WEIGHT ~= nil
-	if hasNewWeightModes then
-		CONFIG.GRIND_LEG_WEIGHT = bool("GRIND_LEG_WEIGHT", CONFIG.GRIND_LEG_WEIGHT)
-		CONFIG.GRIND_FIST_WEIGHT = bool("GRIND_FIST_WEIGHT", CONFIG.GRIND_FIST_WEIGHT)
-		CONFIG.GRIND_BT_WEIGHT = bool("GRIND_BT_WEIGHT", CONFIG.GRIND_BT_WEIGHT)
-	else
-		-- Migrate the previous single-choice setting into the new independent toggles.
-		CONFIG.GRIND_LEG_WEIGHT = CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "Leg"
-		CONFIG.GRIND_FIST_WEIGHT = CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "Fist"
-		CONFIG.GRIND_BT_WEIGHT = CONFIG.WEIGHT_GRIND and data.GRIND_WEIGHT == "BT"
-	end
 	CONFIG.FIST_WEIGHT_NUMBER = math.floor(num("FIST_WEIGHT_NUMBER", 1, 7, CONFIG.FIST_WEIGHT_NUMBER))
 	CONFIG.BG_TRANSPARENCY = num("BG_TRANSPARENCY", 0, 1, CONFIG.BG_TRANSPARENCY)
 	CONFIG.FLY_SPEED_PERCENT = num("FLY_SPEED_PERCENT", 0.3, 3, CONFIG.FLY_SPEED_PERCENT)
@@ -3646,8 +3626,6 @@ local gui = makeInstance("ScreenGui", {
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
 }, playerGui)
--- Register immediately so the next execution can always find this instance.
-genv.RYU_HUB_GUI = gui
 
 local fpsLbl = makeInstance("TextLabel", {
 	Name = "FPSOverlay",
@@ -3761,63 +3739,6 @@ local ryuIcon = makeInstance("TextButton", {
 makeInstance("UICorner", { CornerRadius = UDim.new(0, 14) }, ryuIcon)
 border(ryuIcon, Color3.fromRGB(235, 40, 52), 3, 0)
 
--- Tiny crimson whirlpool animation inside the minimized bubble.
-do
-	local bubbleVortex = makeInstance("Frame", {
-		Name = "BubbleWhirlpool",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(42, 2, 13),
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-		ZIndex = 400,
-	}, ryuIcon)
-	makeInstance("UICorner", { CornerRadius = UDim.new(0, 14) }, bubbleVortex)
-	local bubbleWash = makeInstance("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 1, 10)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 18, 48)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(45, 1, 14)),
-		}),
-	}, bubbleVortex)
-	local bubbleArms = {}
-	for i = 1, 4 do
-		local arm = makeInstance("Frame", {
-			Name = "BubbleSpiral" .. i,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(0, 5, 0.9, 0),
-			Rotation = i * 45,
-			BackgroundColor3 = Color3.fromRGB(255, 65, 85),
-			BackgroundTransparency = 0.18 + i * 0.12,
-			BorderSizePixel = 0,
-			ZIndex = 400,
-		}, bubbleVortex)
-		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, arm)
-		makeInstance("UIGradient", {
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.35, 0.12),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}, arm)
-		bubbleArms[i] = arm
-	end
-	task.spawn(function()
-		while bubbleVortex.Parent do
-			tween(bubbleWash, TweenInfo.new(5, Enum.EasingStyle.Linear), { Rotation = bubbleWash.Rotation + 360 })
-			for i, arm in ipairs(bubbleArms) do
-				if arm.Parent then
-					tween(arm, TweenInfo.new(3.5 + i * 0.35, Enum.EasingStyle.Linear), {
-						Rotation = arm.Rotation + (i % 2 == 0 and -360 or 360),
-					})
-				end
-			end
-			task.wait(3.5)
-		end
-	end)
-end
-
 if CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
 	local logoBg = makeInstance("ImageLabel", {
 		Size = UDim2.fromScale(1, 1),
@@ -3852,7 +3773,6 @@ if UI_ICONS.demon then
 	}, ryuIcon)
 end
 
--- Minimized bubble keeps its crimson whirlpool without eye overlays.
 -- Same slow breathing pulse on the minimized bubble's logo image
 if CONFIG.MINIMIZED_LOGO_IMAGE ~= "" then
 	local logoBg = ryuIcon:FindFirstChildWhichIsA("ImageLabel")
@@ -3885,30 +3805,10 @@ local win = makeInstance("Frame", {
 	ClipsDescendants = true,
 }, gui)
 round(win, 22)
-
--- Scale the complete window on touch devices so every edge and header button stays reachable.
-do
-	local scaleObject = makeInstance("UIScale", { Scale = 1 }, win)
-	local function updateMobileScale()
-		local camera = workspace.CurrentCamera
-		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-		if UserInputService.TouchEnabled then
-			local fitX = math.max(1, viewport.X - 24) / CONFIG.DEFAULT_W
-			local fitY = math.max(1, viewport.Y - 24) / CONFIG.DEFAULT_H
-			scaleObject.Scale = math.clamp(math.min(1, fitX, fitY), 0.45, 1)
-		else
-			scaleObject.Scale = 1
-		end
-	end
-	updateMobileScale()
-	local camera = workspace.CurrentCamera
-	if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMobileScale) end
-end
-
 local windowStroke = border(win, C.accentSoft, 2.2, 0.05)
 do
-	-- Static crimson edge; the rotating border effect is removed.
-	makeInstance("UIGradient", {
+	-- Soft rotating ash-silver edge inspired by the WORST loader.
+	local edgeGradient = makeInstance("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(70, 18, 27)),
 			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(150, 35, 48)),
@@ -3917,7 +3817,39 @@ do
 			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(70, 18, 27)),
 		}),
 	}, windowStroke)
+	task.spawn(function()
+		while win.Parent do
+			tween(edgeGradient, TweenInfo.new(5, Enum.EasingStyle.Linear), { Rotation = edgeGradient.Rotation + 360 })
+			task.wait(5)
+		end
+	end)
 
+	-- Small, low-cost rising ash particles; kept behind the controls.
+	task.spawn(function()
+		while win.Parent do
+			local dot = makeInstance("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(math.random(8, 92) / 100, 0, 0.94, 0),
+				Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4)),
+				BackgroundColor3 = Color3.fromRGB(238, 82, 96),
+				BackgroundTransparency = 0.12,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+			}, win)
+			makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+			local drift = math.random(-35, 35)
+			local life = math.random(25, 40) / 10
+			tween(dot, TweenInfo.new(life, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				Position = dot.Position + UDim2.new(0, drift, -0.65, 0),
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(1, 1),
+			})
+			task.delay(life + 0.1, function()
+				if dot then dot:Destroy() end
+			end)
+			task.wait(0.42)
+		end
+	end)
 end
 
 if CONFIG.BACKGROUND_IMAGE ~= "" then
@@ -3968,8 +3900,6 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 		end)
 	end
 end
-
--- Cursed Shrine image (CONFIG.BACKGROUND_IMAGE) is the sole main-window background.
 
 -- Top Header Bar with (—), (■), and (X)
 local topBar = makeInstance("Frame", {
@@ -4090,15 +4020,11 @@ border(resizeHandle)
 
 local function clampWindowSize(w, h)
 	local vp = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(1280, 720)
-	local scaleObject = win:FindFirstChildOfClass("UIScale")
-	local scale = scaleObject and math.max(scaleObject.Scale, 0.01) or 1
-	local maxW = math.max(1, vp.X / scale - 24)
-	local maxH = math.max(1, vp.Y / scale - 24)
-	local minW = math.min(CONFIG.MIN_W, maxW)
-	local minH = math.min(CONFIG.MIN_H, maxH)
+	local maxW = math.max(CONFIG.MIN_W, vp.X - 24)
+	local maxH = math.max(CONFIG.MIN_H, vp.Y - 24)
 	return UDim2.fromOffset(
-		math.clamp(w, minW, maxW),
-		math.clamp(h, minH, maxH)
+		math.clamp(w, CONFIG.MIN_W, maxW),
+		math.clamp(h, CONFIG.MIN_H, maxH)
 	)
 end
 
@@ -4225,22 +4151,6 @@ end
 
 minBtn.MouseButton1Click:Connect(minimizeWindowSmooth)
 
--- On re-execution, wait for the new UI and its layout to settle, then minimize it.
-if genv.RYU_HUB_WAS_REEXECUTED then
-	genv.RYU_HUB_WAS_REEXECUTED = nil
-	task.spawn(function()
-		task.wait(0.25)
-		for _ = 1, 30 do
-			if not isCurrent() or not gui.Parent then return end
-			if win.Visible and not isAnimatingWindow then
-				minimizeWindowSmooth()
-				return
-			end
-			task.wait(0.1)
-		end
-	end)
-end
-
 sizeToggleBtn.MouseButton1Click:Connect(function()
 	if isAnimatingWindow then return end
 	isSmallSize = not isSmallSize
@@ -4325,7 +4235,6 @@ local pageBody = makeInstance("Frame", {
 }, rightPane)
 
 local NAV_ITEMS = {
-	{ Key = "Main",           Label = "Main",           Sub = "Hub status, key access and player information" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
@@ -4340,7 +4249,7 @@ local NAV_ITEMS = {
 local pages = {}
 local navRows = {}
 local navBars = {}
-local activePageKey = "Main"
+local activePageKey = "Dashboard"
 
 local function switchPage(key)
 	activePageKey = key
@@ -4403,270 +4312,6 @@ for idx, item in ipairs(NAV_ITEMS) do
 		switchPage(item.Key)
 	end)
 end
-
-
---// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
-local function buildMainOverview()
-	local overviewPage = pages["Main"]
-	local overviewCard = makeInstance("Frame", {
-		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, 174),
-		BackgroundColor3 = C.card,
-		BackgroundTransparency = 0.12,
-		BorderSizePixel = 0,
-	}, overviewPage)
-	round(overviewCard, 16)
-	border(overviewCard, C.accentSoft, 1.2, 0.2)
-
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 10),
-		Size = UDim2.new(1, -28, 0, 22),
-		BackgroundTransparency = 1,
-		Text = "RYU HUB  /  OVERVIEW",
-		TextColor3 = C.accent,
-		TextSize = 13,
-		Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, overviewCard)
-
-	local scriptStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 40),
-		Size = UDim2.new(1, -28, 0, 22),
-		BackgroundTransparency = 1,
-		Text = "SCRIPT STATUS     •     RUNNING",
-		TextColor3 = Color3.fromRGB(145, 235, 170),
-		TextSize = 12,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, overviewCard)
-
-	local accessStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 70),
-		Size = UDim2.new(1, -28, 0, 22),
-		BackgroundTransparency = 1,
-		Text = "KEY ACCESS     •     " .. tostring(genv.RYU_HUB_KEY_STATUS or "VERIFIED"),
-		TextColor3 = C.text,
-		TextSize = 11,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, overviewCard)
-
-	local playerStatus = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 100),
-		Size = UDim2.new(1, -28, 0, 22),
-		BackgroundTransparency = 1,
-		Text = "PLAYER     •     " .. player.DisplayName .. "  (@" .. player.Name .. ")",
-		TextColor3 = C.text,
-		TextSize = 11,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, overviewCard)
-
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(14, 135),
-		Size = UDim2.new(1, -28, 0, 18),
-		BackgroundTransparency = 1,
-		Text = "Your live feature monitor is available beside the hub.",
-		TextColor3 = C.sub,
-		TextSize = 10,
-		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, overviewCard)
-
-	local sessionCard = makeInstance("Frame", {
-		LayoutOrder = 2,
-		Size = UDim2.new(1, 0, 0, 66),
-		BackgroundColor3 = C.cardAlt,
-		BackgroundTransparency = 0.12,
-		BorderSizePixel = 0,
-	}, overviewPage)
-	round(sessionCard, 14)
-	border(sessionCard, C.stroke, 1, 0.35)
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 8),
-		Size = UDim2.new(1, -26, 0, 18),
-		BackgroundTransparency = 1,
-		Text = "SESSION",
-		TextColor3 = C.accent,
-		TextSize = 10,
-		Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, sessionCard)
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 29),
-		Size = UDim2.new(1, -26, 0, 22),
-		BackgroundTransparency = 1,
-		Text = "User ID: " .. tostring(player.UserId) .. "     •     " .. tostring(game.PlaceId),
-		TextColor3 = C.sub,
-		TextSize = 10,
-		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, sessionCard)
-
-	local activityButton = makeInstance("TextButton", {
-		Name = "ActivityPanelButton",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -104, 0.5, 0),
-		Size = UDim2.fromOffset(30, 24),
-		BackgroundColor3 = C.card,
-		AutoButtonColor = false,
-		Text = "ACT",
-		TextColor3 = C.text,
-		TextSize = 9,
-		Font = Enum.Font.GothamBlack,
-		Visible = UserInputService.TouchEnabled,
-		ZIndex = 11,
-	}, topBar)
-	sphere(activityButton)
-	border(activityButton, C.accent, 1, 0.15)
-
-	local activityPanel = makeInstance("Frame", {
-		Name = "LiveActivityPanel",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Size = UDim2.fromOffset(220, 310),
-		BackgroundColor3 = C.sidebar,
-		BackgroundTransparency = 0.04,
-		BorderSizePixel = 0,
-		Visible = not UserInputService.TouchEnabled,
-		ZIndex = 80,
-	}, gui)
-	round(activityPanel, 18)
-	border(activityPanel, C.accent, 1.5, 0.12)
-
-	makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 10),
-		Size = UDim2.new(1, -26, 0, 20),
-		BackgroundTransparency = 1,
-		Text = "LIVE ACTIVITY",
-		TextColor3 = C.accent,
-		TextSize = 12,
-		Font = Enum.Font.GothamBlack,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 81,
-	}, activityPanel)
-
-	local activeHeader = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 38),
-		Size = UDim2.new(1, -26, 0, 16),
-		BackgroundTransparency = 1,
-		Text = "ENABLED FUNCTIONS",
-		TextColor3 = C.text,
-		TextSize = 9,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 81,
-	}, activityPanel)
-
-	local activeText = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 58),
-		Size = UDim2.new(1, -26, 0, 112),
-		BackgroundTransparency = 1,
-		Text = "No functions enabled",
-		TextColor3 = C.sub,
-		TextSize = 10,
-		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		ZIndex = 81,
-	}, activityPanel)
-
-	makeInstance("Frame", {
-		Position = UDim2.fromOffset(13, 178),
-		Size = UDim2.new(1, -26, 0, 1),
-		BackgroundColor3 = C.stroke,
-		BackgroundTransparency = 0.25,
-		BorderSizePixel = 0,
-		ZIndex = 81,
-	}, activityPanel)
-
-	local recentHeader = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 188),
-		Size = UDim2.new(1, -26, 0, 16),
-		BackgroundTransparency = 1,
-		Text = "RECENT ACTIVITY",
-		TextColor3 = C.text,
-		TextSize = 9,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 81,
-	}, activityPanel)
-
-	local recentText = makeInstance("TextLabel", {
-		Position = UDim2.fromOffset(13, 208),
-		Size = UDim2.new(1, -26, 0, 88),
-		BackgroundTransparency = 1,
-		Text = "Waiting for activity...",
-		TextColor3 = C.sub,
-		TextSize = 9,
-		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		ZIndex = 81,
-	}, activityPanel)
-
-	local mobilePanelOpen = false
-	activityButton.MouseButton1Click:Connect(function()
-		mobilePanelOpen = not mobilePanelOpen
-		activityPanel.Visible = mobilePanelOpen
-		activityButton.Text = mobilePanelOpen and "HIDE" or "ACT"
-	end)
-
-	switchPage("Main")
-
-	-- Keep the monitor beside the window on desktop; on touch screens it opens
-	-- as a compact overlay so it never pushes the main UI off the screen.
-	task.spawn(function()
-		while gui.Parent and activityPanel.Parent do
-			local camera = workspace.CurrentCamera
-			local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-			if UserInputService.TouchEnabled then
-				activityPanel.Visible = mobilePanelOpen and win.Visible
-				local fit = math.clamp(math.min((viewport.X - 24) / 220, (viewport.Y - 24) / 310), 0.62, 1)
-				local scaleUi = activityPanel:FindFirstChildOfClass("UIScale")
-				if not scaleUi then scaleUi = makeInstance("UIScale", { Scale = fit }, activityPanel) else scaleUi.Scale = fit end
-				activityPanel.Position = UDim2.fromOffset(math.max(12, viewport.X - (220 * fit) - 12), viewport.Y * 0.5)
-			else
-				activityPanel.Visible = win.Visible
-				local px = win.AbsolutePosition.X + win.AbsoluteSize.X + 12
-				if px + 220 > viewport.X - 8 then
-					px = win.AbsolutePosition.X - 232
-				end
-				if px < 8 then px = math.max(8, viewport.X - 228) end
-				activityPanel.Position = UDim2.fromOffset(px, win.AbsolutePosition.Y + win.AbsoluteSize.Y * 0.5)
-			end
-
-			local enabled = {}
-			for key, value in pairs(CONFIG) do
-				if value == true and type(key) == "string"
-					and (string.find(key, "AUTO", 1, true) or string.find(key, "FARM", 1, true)
-					or string.find(key, "ENABLED", 1, true) or string.find(key, "TRAIN", 1, true)
-					or string.find(key, "HOP", 1, true) or string.find(key, "INVISIBILITY", 1, true)) then
-					local label = string.gsub(key, "_", " ")
-					label = string.gsub(label, "AUTO ", "Auto ")
-					table.insert(enabled, label)
-				end
-			end
-			if npcFarmEnabled then table.insert(enabled, "NPC FARM RUNNING") end
-			if bringNpcActive then table.insert(enabled, "BRING NPC") end
-			table.sort(enabled)
-			activeText.Text = #enabled > 0 and ("• " .. table.concat(enabled, "\n• ")) or "No functions enabled"
-
-			local recent = {}
-			for idx = 1, math.min(5, #logEntries) do
-				table.insert(recent, tostring(logEntries[idx]))
-			end
-			recentText.Text = #recent > 0 and table.concat(recent, "\n") or "Waiting for activity..."
-			accessStatus.Text = "KEY ACCESS     •     " .. tostring(genv.RYU_HUB_KEY_STATUS or "VERIFIED")
-			task.wait(0.8)
-		end
-	end)
-end
-buildMainOverview()
 
 --// Shared Auto Execute Setter
 local autoExecSetters = {}
@@ -6393,10 +6038,10 @@ end)
 
 end
 
---// 5a. WEIGHT GRIND (Leg / Fist / BT - independently selectable)
+--// 5a. WEIGHT GRIND (Leg / Fist / BT)
 do
 	local holder = makeInstance("Frame", {
-		LayoutOrder = 1,
+		LayoutOrder = 1, -- right under Stat & Area
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -6407,12 +6052,43 @@ do
 	}, holder)
 
 	local weights = {
-		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵", Config = "GRIND_LEG_WEIGHT" },
-		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2", Config = "GRIND_FIST_WEIGHT" },
-		BT   = { Label = "BT Chains",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight", Config = "GRIND_BT_WEIGHT" },
+		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵" },
+		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2" },
+		BT   = { Label = "BT Weight",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight" },
 	}
-	local requestedFor = {}
-	local tickIntervals = { Fist = nil, BT = nil }
+	local startedFor = nil -- character the weight was last requested on
+
+	local function putAway()
+		local w = weights[CONFIG.GRIND_WEIGHT]
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if w and w.Tool and hum and char:FindFirstChild(w.Tool) then hum:UnequipTools() end
+	end
+
+	local choices = {
+		{ Name = "None",        Key = "None" },
+		{ Name = "Leg Weight",  Key = "Leg" },
+		{ Name = "Fist Weight", Key = "Fist" },
+		{ Name = "BT Weight",   Key = "BT" },
+	}
+	local initial = 1
+	for i, c in ipairs(choices) do
+		if c.Key == CONFIG.GRIND_WEIGHT then initial = i end
+	end
+
+	makeSearchDropdownRow(holder, 1, "🏋", "Grind With",
+		"Pick which weight to use. Pick the stat in Stat & Area above.",
+		function() return choices end,
+		initial,
+		function(_, item)
+			if item and item.Key then
+				if CONFIG.WEIGHT_GRIND then putAway() end
+				CONFIG.GRIND_WEIGHT = item.Key
+				startedFor = nil
+				pushLog("Grind With -> " .. item.Name)
+			end
+		end
+	)
 
 	for order, key in ipairs({ "Leg", "Fist", "BT" }) do
 		local w = weights[key]
@@ -6420,148 +6096,71 @@ do
 		for n = 1, w.Max do
 			opts[n] = { Name = w.Label .. " " .. n, N = n }
 		end
-		makeSearchDropdownRow(holder, order, w.Symbol, w.Label .. " Number",
+		makeSearchDropdownRow(holder, order + 1, w.Symbol, w.Label .. " Number",
 			"Choose which " .. w.Label .. " (1-" .. w.Max .. ") to use.",
 			function() return opts end,
 			math.clamp(CONFIG[w.Num], 1, w.Max),
 			function(_, item)
 				if item and item.N then
 					CONFIG[w.Num] = item.N
-					requestedFor[key] = nil
+					startedFor = nil
 					pushLog(w.Label .. " -> " .. item.N)
 				end
 			end
 		)
-		local _, setter = makeToggleRow(holder, order + 3, w.Symbol, "Use " .. w.Label,
-			"Equip and train with this independently. Fist Weight and BT Chains can both be enabled.",
-			CONFIG[w.Config],
-			function(val)
-				CONFIG[w.Config] = val
-				requestedFor[key] = nil
-				pushLog(w.Label .. ": " .. (val and "ON" or "OFF"))
-			end
-		)
-		farmToggleSetters[w.Config] = setter
 	end
 
-	local _, setWeightGrind = makeToggleRow(holder, 7, "▲", "Grind With Selected Weights",
-		"Keeps every enabled weight active, including Fist Weight + BT Chains together.",
+	local _, setWeightGrind = makeToggleRow(holder, 5, "▲", "Grind With Weight",
+		"Keeps the weight picked in Grind With active, with or without Auto Farm Stats.",
 		CONFIG.WEIGHT_GRIND,
 		function(val)
 			CONFIG.WEIGHT_GRIND = val
-			if not val then table.clear(requestedFor) end
-			pushLog("Grind With Selected Weights: " .. (val and "ON" or "OFF"))
+			startedFor = nil
+			if not val then putAway() end
+			pushLog("Grind With Weight: " .. (val and "ON" or "OFF"))
 		end
 	)
 	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
-	-- Tick-driven state machine: never waits inside a stat's tick window. The active
-	-- weight stays equipped until its own stat increases, then the next weight is handed off.
 	task.spawn(function()
-		local cycleIndex, activeKey = 0, nil
-		local activeChar, activeBaseline, activeSince = nil, nil, 0
-		local pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-		local cycleOrder = { "Leg", "Fist", "BT" }
-
-		local function clearActive()
-			activeKey, activeChar, activeBaseline, activeSince = nil, nil, nil, 0
-			pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-		end
-
 		while true do
+			local key = CONFIG.GRIND_WEIGHT
+			local w = CONFIG.WEIGHT_GRIND and weights[key]
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			-- don't pull a weight tool out while the stat farm is still flying to the area
 			local travelling = statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady
-			local enabled = {}
-			if CONFIG.WEIGHT_GRIND then
-				for _, key in ipairs(cycleOrder) do
-					if CONFIG[weights[key].Config] then
-						table.insert(enabled, key)
-					end
-				end
-			end
 
-			if #enabled == 0 or not char or not hum or hum.Health <= 0 or travelling then
-				clearActive()
-				if #enabled == 0 then cycleIndex = 0 end
-				task.wait(0.1)
-			else
-				local activeStillEnabled = false
-				for _, key in ipairs(enabled) do
-					if key == activeKey then activeStillEnabled = true break end
-				end
-				if not activeStillEnabled or activeChar ~= char then
-					clearActive()
-					cycleIndex = (cycleIndex % #enabled) + 1
-					activeKey = enabled[cycleIndex]
-					activeChar = char
-				end
-
-				local key = activeKey
-				local w = weights[key]
-				local tool, isHeld = nil, true
+			if w and hum and hum.Health > 0 and not (w.Tool and travelling) then
+				local tool, held = nil, true
 				if w.Tool then
+					held = char:FindFirstChild(w.Tool)
 					local backpack = player:FindFirstChild("Backpack")
-					tool = char:FindFirstChild(w.Tool) or (backpack and backpack:FindFirstChild(w.Tool))
-					isHeld = tool ~= nil and tool.Parent == char
+					tool = held or (backpack and backpack:FindFirstChild(w.Tool))
 				end
 
-				if w.Tool and tool and not isHeld then
-					if pendingEquipKey ~= key or pendingEquipTool ~= tool then
-						pendingEquipKey, pendingEquipTool, pendingEquipAt = key, tool, os.clock()
-						pcall(function() hum:EquipTool(tool) end)
-					elseif os.clock() - pendingEquipAt >= 0.35 then
-						pendingEquipAt = os.clock()
-						pcall(function() hum:EquipTool(tool) end)
+				if (not w.Tool or tool) and (not held or startedFor ~= char) then
+					if w.Tool then
+						if not held then hum:EquipTool(tool) end
+						task.wait(0.3)
 					end
-				elseif w.Tool and not tool then
-					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-				end
 
-				if (not w.Tool or isHeld) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
-					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
-					local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
-					if remote and remote:IsA("RemoteEvent") then
-						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
-						local previous = requestedFor[key]
-						if not previous or previous.Character ~= char or previous.Number ~= n then
-							remote:FireServer({ w.Request, n })
-							requestedFor[key] = { Character = char, Number = n }
-							pushLog(w.Label .. " " .. n .. " selected")
-							activeBaseline = nil
-						end
-
-						if key == "Fist" or key == "BT" then
-							local statKey = key == "Fist" and "FS" or "BT"
-							local current = tonumber(readPlayerStatValue(statKey)) or 0
-							if activeBaseline == nil then
-								activeBaseline, activeSince = current, os.clock()
-							elseif current > activeBaseline then
-								local now = os.clock()
-								local elapsed = math.max(0.05, now - activeSince)
-								if tickIntervals[key] then
-									tickIntervals[key] = tickIntervals[key] * 0.65 + elapsed * 0.35
-								else
-									tickIntervals[key] = elapsed
-								end
-								pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
-								activeBaseline, activeSince = current, now
-								activeKey = nil
-							end
-						else
-							-- Leg weight has no matching FS/BT stat tick watcher.
-							if activeSince == 0 then activeSince = os.clock() end
-							if os.clock() - activeSince >= 0.65 then
-								activeKey = nil
-							end
-						end
+					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+					local stillWanted = CONFIG.WEIGHT_GRIND and CONFIG.GRIND_WEIGHT == key
+					if remote and stillWanted and (not w.Tool or tool.Parent == char) then
+						local n = CONFIG[w.Num]
+						remote:FireServer({ w.Request, n })
+						startedFor = char
+						pushLog(w.Label .. " " .. n .. " started")
 					end
 				end
-				task.wait(0.025)
 			end
+
+			task.wait(1)
 		end
 	end)
 end
+
 --// 5b. DEATH TRAINING (BT ladder: survive each spot for N seconds, then step up while HP allows)
 do
 	local statsPage = pages["Stat Farming"]
@@ -9612,33 +9211,6 @@ do
 	local hopping = false
 	local lastHopAt = 0
 
-	-- Client-only range orb: created by this client and parented to the local character root.
-	-- It is visible only while Auto Hop is enabled and tracks the configured detection radius.
-	local hopRangeOrb = Instance.new("SphereHandleAdornment")
-	hopRangeOrb.Name = "RYU_AutoHopRange_Local"
-	hopRangeOrb.Color3 = C.accent
-	hopRangeOrb.Transparency = 0.82
-	hopRangeOrb.AlwaysOnTop = false
-	hopRangeOrb.ZIndex = 1
-	hopRangeOrb.Visible = false
-
-	task.spawn(function()
-		while gui.Parent and isCurrent() do
-			local character = player.Character
-			local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
-			if root then
-				if hopRangeOrb.Parent ~= root then hopRangeOrb.Parent = root end
-				hopRangeOrb.Adornee = root
-				hopRangeOrb.Radius = math.max(1, CONFIG.AUTO_HOP_RADIUS)
-				hopRangeOrb.Visible = CONFIG.AUTO_HOP_ENABLED == true
-			else
-				hopRangeOrb.Visible = false
-			end
-			task.wait(0.1)
-		end
-		hopRangeOrb:Destroy()
-	end)
-
 	local RECENT_FILE = "RYU_Hub_recent_servers.json"
 	local function loadRecent()
 		local out = {}
@@ -10147,11 +9719,6 @@ resetFakeBtn.MouseButton1Click:Connect(function()
 	watchCharacterForNameSync(player.Character)
 	pushLog("Fake Name reset")
 end)
-end -- isolate Fake Username UI locals to stay below Luau register limit
-
-local getSelectedServerPlayer
-
-do -- Copy Character controls: isolate UI locals from Spectate
 
 local function getServerPlayerOptions()
 	local list = {}
@@ -10174,7 +9741,7 @@ local function getServerPlayerOptions()
 	return list
 end
 
-local _, _, selectedPlayerGetter = makeSearchDropdownRow(
+local _, _, getSelectedServerPlayer = makeSearchDropdownRow(
 	settingsPage,
 	6,
 	"👤",
@@ -10188,7 +9755,6 @@ local _, _, selectedPlayerGetter = makeSearchDropdownRow(
 		end
 	end
 )
-getSelectedServerPlayer = selectedPlayerGetter
 
 local copyActionRow = makeInstance("Frame", {
 	LayoutOrder = 7,
@@ -10238,9 +9804,6 @@ copyNowBtn.MouseButton1Click:Connect(function()
 end)
 
 restoreCharBtn.MouseButton1Click:Connect(restoreOriginalCharacter)
-end -- release Copy Character UI locals
-
-do -- Spectate controls use their own local scope
 
 --// Spectate Player: the camera follows the selected player until you turn it off
 local spectatePlayer = nil
@@ -10305,7 +9868,7 @@ local _, _, getSpectateChoice = makeSearchDropdownRow(
 	end
 )
 
-setSpectateToggle = select(2, makeToggleRow(
+local _, setSpectateRow = makeToggleRow(
 	settingsPage,
 	10,
 	"👁",
@@ -10324,7 +9887,8 @@ setSpectateToggle = select(2, makeToggleRow(
 			stopSpectate("Spectate: OFF")
 		end
 	end
-))
+)
+setSpectateToggle = setSpectateRow
 end -- scope: frees local slots (Lua limit is 200)
 
 local miniRow = makeInstance("Frame", {
