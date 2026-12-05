@@ -102,7 +102,7 @@ local CONFIG = {
 	AUTO_RESUME_ENABLED   = true,             -- on rejoin: re-enable farms + teleport back
 
 	-- Decal ID: 12657083040
-	BACKGROUND_IMAGE      = "rbxthumb://type=Asset&id=140365223312854&w=420&h=420",
+	BACKGROUND_IMAGE      = "rbxassetid://80696104636063",
 	MINIMIZED_LOGO_IMAGE  = "rbxthumb://type=Asset&id=140365223312854&w=150&h=150",
 	MINIMIZED_BUBBLE_SIZE = 50,
 	BG_TRANSPARENCY       = 0,    -- 0 = solid window, 1 = fully see-through (slider in Settings)
@@ -3805,6 +3805,25 @@ local win = makeInstance("Frame", {
 	ClipsDescendants = true,
 }, gui)
 round(win, 22)
+
+-- Scale the complete window on touch devices so every edge and header button stays reachable.
+do
+	local scaleObject = makeInstance("UIScale", { Scale = 1 }, win)
+	local function updateMobileScale()
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		if UserInputService.TouchEnabled then
+			local fitX = math.max(1, viewport.X - 24) / CONFIG.DEFAULT_W
+			local fitY = math.max(1, viewport.Y - 24) / CONFIG.DEFAULT_H
+			scaleObject.Scale = math.clamp(math.min(1, fitX, fitY), 0.45, 1)
+		else
+			scaleObject.Scale = 1
+		end
+	end
+	updateMobileScale()
+	local camera = workspace.CurrentCamera
+	if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMobileScale) end
+end
 local windowStroke = border(win, C.accentSoft, 2.2, 0.05)
 do
 	-- Soft rotating ash-silver edge inspired by the WORST loader.
@@ -4235,6 +4254,7 @@ local pageBody = makeInstance("Frame", {
 }, rightPane)
 
 local NAV_ITEMS = {
+	{ Key = "Main",           Label = "Main",           Sub = "Hub status, key access and player information" },
 	{ Key = "Dashboard",      Label = "Dashboard",      Sub = "Quick actions, respawn and hub controls" },
 	{ Key = "Training Spots", Label = "Training Spots", Sub = "Choose your FS, BT, MS, JF and PP locations" },
 	{ Key = "Stat Farming",   Label = "Stat Farming",   Sub = "Train stats, movement, jump and view gain estimators" },
@@ -4312,6 +4332,269 @@ for idx, item in ipairs(NAV_ITEMS) do
 		switchPage(item.Key)
 	end)
 end
+
+--// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
+local function buildMainOverview()
+	local overviewPage = pages["Main"]
+	local overviewCard = makeInstance("Frame", {
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, 174),
+		BackgroundColor3 = C.card,
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+	}, overviewPage)
+	round(overviewCard, 16)
+	border(overviewCard, C.accentSoft, 1.2, 0.2)
+
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "RYU HUB  /  OVERVIEW",
+		TextColor3 = C.accent,
+		TextSize = 13,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, overviewCard)
+
+	local scriptStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 40),
+		Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "SCRIPT STATUS     •     RUNNING",
+		TextColor3 = Color3.fromRGB(145, 235, 170),
+		TextSize = 12,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, overviewCard)
+
+	local accessStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 70),
+		Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "KEY ACCESS     •     " .. tostring(genv.RYU_HUB_KEY_STATUS or "VERIFIED"),
+		TextColor3 = C.text,
+		TextSize = 11,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, overviewCard)
+
+	local playerStatus = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 100),
+		Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "PLAYER     •     " .. player.DisplayName .. "  (@" .. player.Name .. ")",
+		TextColor3 = C.text,
+		TextSize = 11,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, overviewCard)
+
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(14, 135),
+		Size = UDim2.new(1, -28, 0, 18),
+		BackgroundTransparency = 1,
+		Text = "Your live feature monitor is available beside the hub.",
+		TextColor3 = C.sub,
+		TextSize = 10,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, overviewCard)
+
+	local sessionCard = makeInstance("Frame", {
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 66),
+		BackgroundColor3 = C.cardAlt,
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+	}, overviewPage)
+	round(sessionCard, 14)
+	border(sessionCard, C.stroke, 1, 0.35)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 8),
+		Size = UDim2.new(1, -26, 0, 18),
+		BackgroundTransparency = 1,
+		Text = "SESSION",
+		TextColor3 = C.accent,
+		TextSize = 10,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, sessionCard)
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 29),
+		Size = UDim2.new(1, -26, 0, 22),
+		BackgroundTransparency = 1,
+		Text = "User ID: " .. tostring(player.UserId) .. "     •     " .. tostring(game.PlaceId),
+		TextColor3 = C.sub,
+		TextSize = 10,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, sessionCard)
+
+	local activityButton = makeInstance("TextButton", {
+		Name = "ActivityPanelButton",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -104, 0.5, 0),
+		Size = UDim2.fromOffset(30, 24),
+		BackgroundColor3 = C.card,
+		AutoButtonColor = false,
+		Text = "ACT",
+		TextColor3 = C.text,
+		TextSize = 9,
+		Font = Enum.Font.GothamBlack,
+		Visible = UserInputService.TouchEnabled,
+		ZIndex = 11,
+	}, topBar)
+	sphere(activityButton)
+	border(activityButton, C.accent, 1, 0.15)
+
+	local activityPanel = makeInstance("Frame", {
+		Name = "LiveActivityPanel",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(220, 310),
+		BackgroundColor3 = C.sidebar,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		Visible = not UserInputService.TouchEnabled,
+		ZIndex = 80,
+	}, gui)
+	round(activityPanel, 18)
+	border(activityPanel, C.accent, 1.5, 0.12)
+
+	makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 10),
+		Size = UDim2.new(1, -26, 0, 20),
+		BackgroundTransparency = 1,
+		Text = "LIVE ACTIVITY",
+		TextColor3 = C.accent,
+		TextSize = 12,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 81,
+	}, activityPanel)
+
+	local activeHeader = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 38),
+		Size = UDim2.new(1, -26, 0, 16),
+		BackgroundTransparency = 1,
+		Text = "ENABLED FUNCTIONS",
+		TextColor3 = C.text,
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 81,
+	}, activityPanel)
+
+	local activeText = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 58),
+		Size = UDim2.new(1, -26, 0, 112),
+		BackgroundTransparency = 1,
+		Text = "No functions enabled",
+		TextColor3 = C.sub,
+		TextSize = 10,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		ZIndex = 81,
+	}, activityPanel)
+
+	makeInstance("Frame", {
+		Position = UDim2.fromOffset(13, 178),
+		Size = UDim2.new(1, -26, 0, 1),
+		BackgroundColor3 = C.stroke,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		ZIndex = 81,
+	}, activityPanel)
+
+	local recentHeader = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 188),
+		Size = UDim2.new(1, -26, 0, 16),
+		BackgroundTransparency = 1,
+		Text = "RECENT ACTIVITY",
+		TextColor3 = C.text,
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 81,
+	}, activityPanel)
+
+	local recentText = makeInstance("TextLabel", {
+		Position = UDim2.fromOffset(13, 208),
+		Size = UDim2.new(1, -26, 0, 88),
+		BackgroundTransparency = 1,
+		Text = "Waiting for activity...",
+		TextColor3 = C.sub,
+		TextSize = 9,
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		ZIndex = 81,
+	}, activityPanel)
+
+	local mobilePanelOpen = false
+	activityButton.MouseButton1Click:Connect(function()
+		mobilePanelOpen = not mobilePanelOpen
+		activityPanel.Visible = mobilePanelOpen
+		activityButton.Text = mobilePanelOpen and "HIDE" or "ACT"
+	end)
+
+	switchPage("Main")
+
+	-- Keep the monitor beside the window on desktop; on touch screens it opens
+	-- as a compact overlay so it never pushes the main UI off the screen.
+	task.spawn(function()
+		while gui.Parent and activityPanel.Parent do
+			local camera = workspace.CurrentCamera
+			local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+			if UserInputService.TouchEnabled then
+				activityPanel.Visible = mobilePanelOpen and win.Visible
+				local fit = math.clamp(math.min((viewport.X - 24) / 220, (viewport.Y - 24) / 310), 0.62, 1)
+				local scaleUi = activityPanel:FindFirstChildOfClass("UIScale")
+				if not scaleUi then scaleUi = makeInstance("UIScale", { Scale = fit }, activityPanel) else scaleUi.Scale = fit end
+				activityPanel.Position = UDim2.fromOffset(math.max(12, viewport.X - (220 * fit) - 12), viewport.Y * 0.5)
+			else
+				activityPanel.Visible = win.Visible
+				local px = win.AbsolutePosition.X + win.AbsoluteSize.X + 12
+				if px + 220 > viewport.X - 8 then
+					px = win.AbsolutePosition.X - 232
+				end
+				if px < 8 then px = math.max(8, viewport.X - 228) end
+				activityPanel.Position = UDim2.fromOffset(px, win.AbsolutePosition.Y + win.AbsoluteSize.Y * 0.5)
+			end
+
+			local enabled = {}
+			for key, value in pairs(CONFIG) do
+				if value == true and type(key) == "string"
+					and (string.find(key, "AUTO", 1, true) or string.find(key, "FARM", 1, true)
+					or string.find(key, "ENABLED", 1, true) or string.find(key, "TRAIN", 1, true)
+					or string.find(key, "HOP", 1, true) or string.find(key, "INVISIBILITY", 1, true)) then
+					local label = string.gsub(key, "_", " ")
+					label = string.gsub(label, "AUTO ", "Auto ")
+					table.insert(enabled, label)
+				end
+			end
+			if npcFarmEnabled then table.insert(enabled, "NPC FARM RUNNING") end
+			if bringNpcActive then table.insert(enabled, "BRING NPC") end
+			table.sort(enabled)
+			activeText.Text = #enabled > 0 and ("• " .. table.concat(enabled, "\n• ")) or "No functions enabled"
+
+			local recent = {}
+			for idx = 1, math.min(5, #logEntries) do
+				table.insert(recent, tostring(logEntries[idx]))
+			end
+			recentText.Text = #recent > 0 and table.concat(recent, "\n") or "Waiting for activity..."
+			accessStatus.Text = "KEY ACCESS     •     " .. tostring(genv.RYU_HUB_KEY_STATUS or "VERIFIED")
+			task.wait(0.8)
+		end
+	end)
+end
+buildMainOverview()
 
 --// Shared Auto Execute Setter
 local autoExecSetters = {}
