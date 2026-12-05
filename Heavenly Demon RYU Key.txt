@@ -6487,15 +6487,13 @@ do
 
 				if (not w.Tool or tool) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
 					if w.Tool and not held then
+						-- Start equipping, but never wait for the tool to finish moving into Character.
+						-- The weight request is sent immediately so equip latency does not slow the cycle.
 						pcall(function() hum:EquipTool(tool) end)
-						local equipDeadline = os.clock() + 0.8
-						while os.clock() < equipDeadline and tool.Parent ~= char do
-							task.wait(0.05)
-						end
 					end
 
 					local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					if remote and (not w.Tool or (tool and tool.Parent == char)) then
+					if remote and (not w.Tool or tool) then
 						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
 						local previous = requestedFor[key]
 						if not previous or previous.Character ~= char or previous.Number ~= n then
