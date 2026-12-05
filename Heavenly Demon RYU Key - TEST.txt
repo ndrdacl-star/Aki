@@ -4981,11 +4981,11 @@ do
 				task.wait(2)
 			end
 		end)
-		-- Approach the nearest matching player, then use Sphere Punch at close range.
+		-- Smoothly travel toward the nearest detected player, then use Sphere Punch nearby.
 		task.spawn(function()
-			local lastFire, lastMove = 0, 0
+			local lastFire = 0
 			local currentTarget = nil
-			local ATTACK_RANGE, APPROACH_RANGE = 12, 250
+			local ATTACK_RANGE, APPROACH_RANGE = 12, 5000
 			while gui.Parent and isCurrent() do
 				local wanted = afkState.reputationTarget
 				if afkState.enabled and afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
@@ -5007,18 +5007,31 @@ do
 								end
 							end
 						end
-						if bestPart and bestPlayer then
+						if bestPlayer and bestPart then
 							currentTarget = bestPlayer
 							if bestDistance > ATTACK_RANGE then
-								-- Keep a small gap so we don't walk into the target's character.
-								if os.clock() - lastMove >= 0.3 then
-									local away = Vector3.new(root.Position.X - bestPart.Position.X, 0, root.Position.Z - bestPart.Position.Z)
-									if away.Magnitude < 0.1 then away = Vector3.new(-root.CFrame.LookVector.X, 0, -root.CFrame.LookVector.Z) end
-									local destination = bestPart.Position + away.Unit * 7
-									hum:MoveTo(Vector3.new(destination.X, root.Position.Y, destination.Z))
-									lastMove = os.clock()
+								if afkState.setStatus then afkState.setStatus("MOVING TO " .. string.upper(bestPlayer.Name) .. "  •  " .. math.floor(bestDistance) .. " STUDS") end
+								local away = Vector3.new(root.Position.X - bestPart.Position.X, 0, root.Position.Z - bestPart.Position.Z)
+								if away.Magnitude < 0.1 then away = Vector3.new(-root.CFrame.LookVector.X, 0, -root.CFrame.LookVector.Z) end
+								local destination = bestPart.Position + away.Unit * 8
+								local goal = CFrame.lookAt(destination, bestPart.Position)
+								local savedParts = {}
+								for _, part in ipairs(char:GetDescendants()) do
+									if part:IsA("BasePart") then
+										savedParts[#savedParts + 1] = { part, part.CanCollide }
+										part.CanCollide = false
+									end
 								end
-								if afkState.setStatus then afkState.setStatus("APPROACHING " .. string.upper(bestPlayer.Name) .. "  •  " .. math.floor(bestDistance) .. " STUDS") end
+								local moved = pcall(function()
+									local duration = math.clamp(bestDistance / 250, 0.25, 3)
+									local travel = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = goal })
+									travel:Play()
+									travel.Completed:Wait()
+								end)
+								for _, entry in ipairs(savedParts) do
+									if entry[1] and entry[1].Parent then entry[1].CanCollide = entry[2] end
+								end
+								if not moved and root.Parent then pcall(function() root.CFrame = goal end) end
 							elseif os.clock() - lastFire >= math.max(0.24, CONFIG.SKILL_DELAY) then
 								local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
 								if remote and remote:IsA("RemoteEvent") then
@@ -5027,6 +5040,9 @@ do
 									if afkState.setStatus then afkState.setStatus("SPHERE PUNCH  •  " .. string.upper(bestPlayer.Name)) end
 								end
 							end
+						else
+							currentTarget = nil
+							if afkState.setStatus then afkState.setStatus("NO MATCHING TARGET IN THIS SERVER") end
 						end
 					else
 						currentTarget = nil
