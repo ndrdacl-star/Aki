@@ -6134,10 +6134,10 @@ do
 
 			if #enabled == 0 then
 				cycleIndex = 0
-				task.wait(0.5)
+				task.wait(1.5)
 			elseif char and hum and hum.Health > 0 and not travelling then
 				-- Equip only one tool at a time. With Fist + BT enabled, alternate
-				-- between them every half-second instead of trying to equip both.
+				-- between them every 1.5 seconds instead of trying to equip both.
 				cycleIndex = (cycleIndex % #enabled) + 1
 				local key = enabled[cycleIndex]
 				local w = weights[key]
@@ -6165,9 +6165,9 @@ do
 						end
 					end
 				end
-				task.wait(0.5)
+				task.wait(1.5)
 			else
-				task.wait(0.5)
+				task.wait(1.5)
 			end
 		end
 	end)
