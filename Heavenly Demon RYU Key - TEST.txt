@@ -4897,6 +4897,7 @@ do
 			priority = "Balanced",
 			statKey = "FS",
 			statTarget = "1T",
+			progressPercent = "80",
 			npcIndex = 1,
 			shardTarget = "1K",
 			itemIndex = 1,
@@ -5012,6 +5013,7 @@ do
 			for i, v in ipairs(amounts) do if v == settings.openAmount then settings.openAmount = amounts[(i % #amounts) + 1]; return end end
 			settings.openAmount = 1
 		end)
+		textBox(298, "Quest progress %", settings.progressPercent, function(v) local n = tonumber(v); if n then settings.progressPercent = tostring(math.clamp(n, 1, 100)) end end)
 		local function goalButton(y, label, key)
 			local b = makeInstance("TextButton", {
 				Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.5, -16, 0, 28),
@@ -5023,7 +5025,7 @@ do
 			refresh()
 			b.MouseButton1Click:Connect(function() settings.goals[key] = not settings.goals[key]; refresh() end)
 		end
-		goalButton(300, "STAT GRIND", "STATS")
+		goalButton(332, "STAT GRIND", "STATS")
 		local function secondGoal(y, label, key)
 			local b = makeInstance("TextButton", {
 				Position = UDim2.new(0.5, 4, 0, y), Size = UDim2.new(0.5, -16, 0, 28),
@@ -5035,13 +5037,13 @@ do
 			refresh()
 			b.MouseButton1Click:Connect(function() settings.goals[key] = not settings.goals[key]; refresh() end)
 		end
-		secondGoal(300, "NPC PROGRESSION", "NPC")
-		goalButton(334, "MAIN QUESTS", "QUESTS")
-		secondGoal(334, "SHARD / ITEM", "SHARDS")
+		secondGoal(332, "NPC PROGRESSION", "NPC")
+		goalButton(366, "MAIN QUESTS", "QUESTS")
+		secondGoal(366, "SHARD / ITEM", "SHARDS")
 		makeInstance("TextLabel", {
-			Position = UDim2.fromOffset(14, 370), Size = UDim2.new(1, -28, 0, 48),
+			Position = UDim2.fromOffset(14, 400), Size = UDim2.new(1, -28, 0, 24),
 			BackgroundTransparency = 1,
-			Text = "Shard checkpoint is not a stop limit. Item goal completes only when ownership is detected; otherwise keep farming until you stop it.",
+			Text = "Shard target is a checkpoint, not a stop limit. NPC tiers advance one at a time after quest progress + Total Power checks; low health triggers fallback.",
 			TextColor3 = C.sub, TextSize = 9, TextWrapped = true,
 			Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 9031,
@@ -11441,7 +11443,7 @@ task.spawn(function()
 			for _, st in ipairs(STAT_WORDS) do
 				for _, w in ipairs(st.Words) do
 					if string.find(low, w, 1, true) then
-						return { Kind = "stat", Key = st.Key, Text = txt, Done = done }
+						return { Kind = "stat", Key = st.Key, Text = txt, Done = done, Current = cur, Goal = goal, Percent = (cur and goal and goal > 0) and math.clamp(cur / goal * 100, 0, 100) or nil }
 					end
 				end
 			end
@@ -11449,7 +11451,7 @@ task.spawn(function()
 		if hasAny(low, NPC_VERBS) then
 			for _, spot in ipairs(CONFIG.NPC_FARM_SPOTS) do
 				if string.find(low, string.lower(spot.Name), 1, true) then
-					return { Kind = "npc", Key = spot.Name, Text = txt, Done = done }
+					return { Kind = "npc", Key = spot.Name, Text = txt, Done = done, Current = cur, Goal = goal, Percent = (cur and goal and goal > 0) and math.clamp(cur / goal * 100, 0, 100) or nil }
 				end
 			end
 		end
@@ -11582,6 +11584,11 @@ task.spawn(function()
 			activeObjective, activeKey, activeProgress = nil, nil, nil
 		end
 		return list[1] or doneOne, #cache
+	end
+	-- Expose the active Main Quest objective progress to the AFK progression coordinator.
+	QUEST_API.getMainQuestProgress = function()
+		local q, count = evaluate()
+		return q, count
 	end
 
 	-- best stat spot you qualify for (same rule as Auto Best Area)
@@ -12073,7 +12080,7 @@ end
 --// AFK MODE AUTOMATION BRIDGE (Stage 3: configurable goals + shard item loop)
 -- Reuses existing farm controllers and the existing shop pack remote.
 do
-	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS" }
+	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS", npcTier = nil, lastProgressAdvance = 0, unsafeTier = nil }
 	local function applyQuest(on) setFarmToggle("AUTO_SATH_QUEST", on) end
 	local function setNpc(on) if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end end
 	local function setStats(on) if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end end
@@ -12191,7 +12198,8 @@ do
 					elseif mode == "NPC FARMING" then
 						applyQuest(false); setStats(false)
 						if cfg and cfg.npcIndex and CONFIG.NPC_FARM_SPOTS[cfg.npcIndex] then
-							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[cfg.npcIndex].Name)
+							runtime.npcTier = cfg.npcIndex
+							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name)
 						end
 						setNpc(true); report("AFK ACTIVE  •  NPC FARMING")
 					elseif mode == "STATS FARMING" then
@@ -12212,6 +12220,50 @@ do
 						applyQuest(false); setNpc(false); setStats(false)
 						CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
 						report("AFK ACTIVE  •  IDLE — SELECT A GOAL")
+					end
+				end
+				if mode == "NPC FARMING" and cfg and goals.NPC == true then
+					local statsTotal, statsReadable = 0, true
+					for _, key in ipairs({ "FS", "BT", "PSY", "MS", "JF" }) do
+						local value = tonumber(readPlayerStatValue(key))
+						if value == nil or value <= 0 then statsReadable = false else statsTotal += value end
+					end
+					local quest = QUEST_API.getMainQuestProgress and QUEST_API.getMainQuestProgress()
+					local progressPct = type(quest) == "table" and tonumber(quest.Percent) or nil
+					local gate = math.clamp(tonumber(cfg.progressPercent) or 80, 1, 100)
+					local requirements = { 0, 65000000, 12000000000, 1030000000000, 7800000000000, 420000000000000, 41500000000000000, 21500000000000000000 }
+					local nextTier = (runtime.npcTier or cfg.npcIndex or 1) + 1
+					if nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate
+						and statsReadable and statsTotal >= (requirements[nextTier] or math.huge)
+						and os.clock() - runtime.lastProgressAdvance >= 20
+						and runtime.unsafeTier ~= nextTier then
+						runtime.npcTier = nextTier
+						runtime.lastProgressAdvance = os.clock()
+						QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[nextTier].Name)
+						setNpc(true)
+						pushLog("AFK NPC progression advanced in order -> " .. CONFIG.NPC_FARM_SPOTS[nextTier].Name .. " | TP " .. formatShortNumber(statsTotal))
+						report("NPC TIER UP  •  " .. CONFIG.NPC_FARM_SPOTS[nextTier].Name)
+					elseif nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate and not statsReadable then
+						report("NPC PROGRESSION WAITING  •  TOTAL POWER DATA UNAVAILABLE")
+					elseif nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate and statsReadable and statsTotal < (requirements[nextTier] or math.huge) then
+						report("NPC PROGRESSION WAITING  •  NEED " .. formatShortNumber(requirements[nextTier]) .. " TOTAL POWER")
+					end
+					local character = player.Character
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					if humanoid and humanoid.MaxHealth > 0 and humanoid.Health <= humanoid.MaxHealth * 0.65 then
+						local failedTier = runtime.npcTier or cfg.npcIndex or 1
+						runtime.unsafeTier = failedTier
+						if failedTier > 1 then
+							runtime.npcTier = failedTier - 1
+							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name)
+							setNpc(true)
+							report("SAFETY FALLBACK  •  " .. CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name .. " (health dropped below 65%)")
+						else
+							setNpc(false)
+							report("NPC FARM PAUSED  •  UNSAFE DAMAGE AT LOWEST TIER")
+						end
+						pushLog("NPC safety monitor: backed off from " .. CONFIG.NPC_FARM_SPOTS[failedTier].Name)
+						task.wait(1)
 					end
 				end
 				if mode == "STATS FARMING" and cfg then
