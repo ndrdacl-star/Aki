@@ -4406,7 +4406,7 @@ end
 
 
 --// MAIN OVERVIEW + LIVE ACTIVITY WINDOW
-do
+local function buildMainOverview()
 	local overviewPage = pages["Main"]
 	local overviewCard = makeInstance("Frame", {
 		LayoutOrder = 1,
@@ -4625,11 +4625,13 @@ do
 			local camera = workspace.CurrentCamera
 			local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
 			if UserInputService.TouchEnabled then
+				activityPanel.Visible = mobilePanelOpen and win.Visible
 				local fit = math.clamp(math.min((viewport.X - 24) / 220, (viewport.Y - 24) / 310), 0.62, 1)
 				local scaleUi = activityPanel:FindFirstChildOfClass("UIScale")
 				if not scaleUi then scaleUi = makeInstance("UIScale", { Scale = fit }, activityPanel) else scaleUi.Scale = fit end
 				activityPanel.Position = UDim2.fromOffset(math.max(12, viewport.X - (220 * fit) - 12), viewport.Y * 0.5)
 			else
+				activityPanel.Visible = win.Visible
 				local px = win.AbsolutePosition.X + win.AbsoluteSize.X + 12
 				if px + 220 > viewport.X - 8 then
 					px = win.AbsolutePosition.X - 232
@@ -4664,6 +4666,7 @@ do
 		end
 	end)
 end
+buildMainOverview()
 
 --// Shared Auto Execute Setter
 local autoExecSetters = {}
