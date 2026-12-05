@@ -12243,7 +12243,7 @@ do
 					local quest = QUEST_API.getMainQuestProgress and QUEST_API.getMainQuestProgress()
 					local progressPct = type(quest) == "table" and tonumber(quest.Percent) or nil
 					local gate = math.clamp(tonumber(cfg.progressPercent) or 80, 1, 100)
-					local requirements = { 0, 65000000, 12000000000, 1030000000000, 7800000000000, 420000000000000, 41500000000000000, 21500000000000000000 }
+					local requirements = { 65000000, 12000000000, 1030000000000, 7800000000000, 420000000000000, 41500000000000000, 21500000000000000000, 490000000000000000000 }
 					local nextTier = (runtime.npcTier or cfg.npcIndex or 1) + 1
 					if nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate
 						and statsReadable and statsTotal >= (requirements[nextTier] or math.huge)
