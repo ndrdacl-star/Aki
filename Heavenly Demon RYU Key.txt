@@ -268,25 +268,25 @@ if typeof(CONFIG.PSY_TRAIN_SPOT) == "Vector3" then
 end
 
 local C = {
-	bg         = Color3.fromRGB(8, 8, 8),
-	sidebar    = Color3.fromRGB(13, 13, 13),
-	card       = Color3.fromRGB(21, 21, 21),
-	cardAlt    = Color3.fromRGB(29, 29, 29),
-	dropdownBg = Color3.fromRGB(15, 15, 15),
-	header     = Color3.fromRGB(10, 10, 10),
-	stroke     = Color3.fromRGB(105, 105, 105),
-	accent     = Color3.fromRGB(225, 225, 225),
-	accentSoft = Color3.fromRGB(125, 125, 125),
-	text       = Color3.fromRGB(245, 245, 245),
-	sub        = Color3.fromRGB(175, 175, 175),
-	pillOff    = Color3.fromRGB(42, 42, 42),
-	pillOn     = Color3.fromRGB(205, 205, 205),
-	knob       = Color3.fromRGB(18, 18, 18),
-	navActive  = Color3.fromRGB(38, 38, 38),
-	navIdle    = Color3.fromRGB(13, 13, 13),
-	btnIdle    = Color3.fromRGB(29, 29, 29),
-	btnHover   = Color3.fromRGB(48, 48, 48),
-	btnActive  = Color3.fromRGB(72, 72, 72),
+	bg         = Color3.fromRGB(10, 8, 12),
+	sidebar    = Color3.fromRGB(16, 12, 17),
+	card       = Color3.fromRGB(25, 17, 21),
+	cardAlt    = Color3.fromRGB(34, 19, 25),
+	dropdownBg = Color3.fromRGB(17, 12, 16),
+	header     = Color3.fromRGB(15, 10, 14),
+	stroke     = Color3.fromRGB(105, 48, 57),
+	accent     = Color3.fromRGB(228, 62, 74),
+	accentSoft = Color3.fromRGB(135, 38, 48),
+	text       = Color3.fromRGB(247, 242, 244),
+	sub        = Color3.fromRGB(190, 164, 170),
+	pillOff    = Color3.fromRGB(48, 32, 38),
+	pillOn     = Color3.fromRGB(172, 44, 58),
+	knob       = Color3.fromRGB(248, 242, 244),
+	navActive  = Color3.fromRGB(48, 24, 31),
+	navIdle    = Color3.fromRGB(16, 12, 17),
+	btnIdle    = Color3.fromRGB(34, 22, 27),
+	btnHover   = Color3.fromRGB(57, 29, 37),
+	btnActive  = Color3.fromRGB(172, 44, 58),
 }
 
 local TWEEN_FAST   = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -3810,11 +3810,11 @@ do
 	-- Soft rotating ash-silver edge inspired by the WORST loader.
 	local edgeGradient = makeInstance("UIGradient", {
 		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(42, 42, 42)),
-			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(65, 65, 65)),
-			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(238, 238, 238)),
-			ColorSequenceKeypoint.new(0.64, Color3.fromRGB(65, 65, 65)),
-			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(42, 42, 42)),
+			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(70, 18, 27)),
+			ColorSequenceKeypoint.new(0.36, Color3.fromRGB(150, 35, 48)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 112, 122)),
+			ColorSequenceKeypoint.new(0.64, Color3.fromRGB(150, 35, 48)),
+			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(70, 18, 27)),
 		}),
 	}, windowStroke)
 	task.spawn(function()
@@ -3831,8 +3831,8 @@ do
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(math.random(8, 92) / 100, 0, 0.94, 0),
 				Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4)),
-				BackgroundColor3 = Color3.fromRGB(205, 205, 205),
-				BackgroundTransparency = 0.25,
+				BackgroundColor3 = Color3.fromRGB(238, 82, 96),
+				BackgroundTransparency = 0.12,
 				BorderSizePixel = 0,
 				ZIndex = 2,
 			}, win)
