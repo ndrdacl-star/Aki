@@ -6528,6 +6528,7 @@ do
 									else
 										tickIntervals[key] = elapsed
 									end
+									pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
 										tickFound = true
 									break
 								end
