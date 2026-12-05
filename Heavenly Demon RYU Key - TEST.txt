@@ -11916,28 +11916,29 @@ do
 				local wantsStats = not wantsQuest and not wantsNpc and state.modes and state.modes.STATS == true
 				local mode = wantsQuest and (state.autoProgression and "AUTO PROGRESSION" or "MAIN QUESTS")
 					or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
-				if runtime.lastMode ~= mode then
+				local modeChanged = runtime.lastMode ~= mode
+				if modeChanged then
 					runtime.lastMode = mode
 					pushLog("AFK goal: " .. mode)
 				end
-				if wantsQuest then
+				if modeChanged and wantsQuest then
 					-- Sath's existing quest controller chooses the correct stat/NPC action per objective.
 					applyQuest(true)
 					report(state.autoProgression
 						and "AFK ACTIVE  •  AUTO PROGRESSION: MAIN QUESTS"
 						or "AFK ACTIVE  •  MAIN QUESTS")
-				elseif wantsNpc then
+				elseif modeChanged and wantsNpc then
 					applyQuest(false)
 					setStats(false)
 					CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
 					setNpc(true)
 					report("AFK ACTIVE  •  NPC FARMING")
-				elseif wantsStats then
+				elseif modeChanged and wantsStats then
 					applyQuest(false)
 					setNpc(false)
 					setStats(true)
 					report("AFK ACTIVE  •  STATS FARMING")
-				else
+				elseif modeChanged then
 					applyQuest(false)
 					setNpc(false)
 					setStats(false)
