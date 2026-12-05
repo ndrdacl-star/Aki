@@ -4981,17 +4981,19 @@ do
 				task.wait(2)
 			end
 		end)
-		-- Reuse the game's Sphere Punch request against the nearest matching player.
+		-- Approach the nearest matching player, then use Sphere Punch at close range.
 		task.spawn(function()
-			local lastFire = 0
+			local lastFire, lastMove = 0, 0
+			local currentTarget = nil
+			local ATTACK_RANGE, APPROACH_RANGE = 12, 250
 			while gui.Parent and isCurrent() do
 				local wanted = afkState.reputationTarget
 				if afkState.enabled and afkState.autoKillEnabled and wanted and wanted ~= "OFF" then
 					local char = player.Character
 					local hum = char and char:FindFirstChildOfClass("Humanoid")
 					local root = char and char:FindFirstChild("HumanoidRootPart")
-					if hum and root and hum.Health > 0 and os.clock() - lastFire >= math.max(0.24, CONFIG.SKILL_DELAY) then
-						local bestPart, bestDistance
+					if hum and root and hum.Health > 0 then
+						local bestPlayer, bestPart, bestDistance
 						for _, other in ipairs(Players:GetPlayers()) do
 							if other ~= player and readPlayerReputation(other) == wanted then
 								local otherChar = other.Character
@@ -4999,22 +5001,40 @@ do
 								local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
 								if otherHum and otherHum.Health > 0 and otherRoot then
 									local distance = (root.Position - otherRoot.Position).Magnitude
-									if distance <= 250 and (not bestDistance or distance < bestDistance) then
-										bestPart, bestDistance = otherRoot, distance
+									if distance <= APPROACH_RANGE and (not bestDistance or distance < bestDistance) then
+										bestPlayer, bestPart, bestDistance = other, otherRoot, distance
 									end
 								end
 							end
 						end
-						if bestPart then
-							local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
-							if remote and remote:IsA("RemoteEvent") then
-								lastFire = os.clock()
-								pcall(function() remote:FireServer({ "Skill_SpherePunch", bestPart.Position }) end)
+						if bestPart and bestPlayer then
+							currentTarget = bestPlayer
+							if bestDistance > ATTACK_RANGE then
+								-- Keep a small gap so we don't walk into the target's character.
+								if os.clock() - lastMove >= 0.3 then
+									local away = Vector3.new(root.Position.X - bestPart.Position.X, 0, root.Position.Z - bestPart.Position.Z)
+									if away.Magnitude < 0.1 then away = Vector3.new(-root.CFrame.LookVector.X, 0, -root.CFrame.LookVector.Z) end
+									local destination = bestPart.Position + away.Unit * 7
+									hum:MoveTo(Vector3.new(destination.X, root.Position.Y, destination.Z))
+									lastMove = os.clock()
+								end
+								if afkState.setStatus then afkState.setStatus("APPROACHING " .. string.upper(bestPlayer.Name) .. "  •  " .. math.floor(bestDistance) .. " STUDS") end
+							elseif os.clock() - lastFire >= math.max(0.24, CONFIG.SKILL_DELAY) then
+								local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+								if remote and remote:IsA("RemoteEvent") then
+									lastFire = os.clock()
+									pcall(function() remote:FireServer({ "Skill_SpherePunch", bestPart.Position }) end)
+									if afkState.setStatus then afkState.setStatus("SPHERE PUNCH  •  " .. string.upper(bestPlayer.Name)) end
+								end
 							end
 						end
+					else
+						currentTarget = nil
 					end
+				else
+					currentTarget = nil
 				end
-				task.wait(0.08)
+				task.wait(0.12)
 			end
 		end)
 	end
