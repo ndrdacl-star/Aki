@@ -5467,6 +5467,8 @@ local _, setFarmJF = makeToggleRow(statsPage, 5, "↑", "Auto Farm Jump Force",
 )
 farmToggleSetters.FARM_JF = setFarmJF
 
+do -- stat estimator gets its own scope
+
 --// A. STAT GAIN & TIME ESTIMATOR (FS, BT, PSY, MS, JF)
 local STAT_EST_MODES = {
 	{ Name = "Auto-Detect Active Stat", Key = "AUTO" },
