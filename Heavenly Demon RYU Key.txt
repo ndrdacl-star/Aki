@@ -6413,7 +6413,6 @@ do
 	}
 	local requestedFor = {}
 	local tickIntervals = { Fist = nil, BT = nil }
-	local lastTickAt = { Fist = nil, BT = nil }
 
 	for order, key in ipairs({ "Leg", "Fist", "BT" }) do
 		local w = weights[key]
@@ -6459,7 +6458,6 @@ do
 	task.spawn(function()
 		local cycleIndex = 0
 		local cycleOrder = { "Leg", "Fist", "BT" }
-		local lastActiveKey = nil
 		while true do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -6475,7 +6473,6 @@ do
 
 			if #enabled == 0 then
 				cycleIndex = 0
-				lastActiveKey = nil
 				task.wait(0.25)
 			elseif char and hum and hum.Health > 0 and not travelling then
 				cycleIndex = (cycleIndex % #enabled) + 1
@@ -6515,6 +6512,13 @@ do
 							local maxWait = tickIntervals[key] and math.clamp(tickIntervals[key] * 2.5, 1.5, 5) or 4
 							while os.clock() - activeStarted < maxWait do
 								if player.Character ~= char or not CONFIG.WEIGHT_GRIND or not CONFIG[w.Config] then break end
+								local selectedNow = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
+								if selectedNow ~= n then
+									remote:FireServer({ w.Request, selectedNow })
+									n = selectedNow
+									requestedFor[key] = { Character = char, Number = n }
+									pushLog(w.Label .. " " .. n .. " selected")
+								end
 								local current = readPlayerStatValue(statKey)
 								if current > baseline then
 									local now = os.clock()
@@ -6524,8 +6528,7 @@ do
 									else
 										tickIntervals[key] = elapsed
 									end
-									lastTickAt[key] = now
-									tickFound = true
+										tickFound = true
 									break
 								end
 								task.wait(0.05)
@@ -6538,13 +6541,11 @@ do
 						else
 							task.wait(0.65)
 						end
-						lastActiveKey = key
 					end
 				else
 					task.wait(0.25)
 				end
 			else
-					lastActiveKey = nil
 					task.wait(0.25)
 			end
 		end
