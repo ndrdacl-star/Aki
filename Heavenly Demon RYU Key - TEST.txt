@@ -4634,6 +4634,25 @@ do
 	round(afkPanel, 16)
 	border(afkPanel, C.accent, 1.5, 0.08)
 
+	-- Drag the monitor by its header area on mouse or touch devices.
+	local afkDragging, afkDragStart, afkStartPosition = false, nil, nil
+	afkPanel.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			afkDragging = true
+			afkDragStart = input.Position
+			afkStartPosition = afkPanel.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then afkDragging = false end
+			end)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if afkDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - afkDragStart
+			afkPanel.Position = UDim2.new(afkStartPosition.X.Scale, afkStartPosition.X.Offset + delta.X, afkStartPosition.Y.Scale, afkStartPosition.Y.Offset + delta.Y)
+		end
+	end)
+
 	local afkScale = makeInstance("UIScale", { Scale = 1 }, afkPanel)
 	local function fitAfkPanel()
 		local camera = workspace.CurrentCamera
@@ -4790,7 +4809,7 @@ do
 	afkState.setEnabled = setAfkMode
 	afkState.refresh = refreshAfkModes
 
-	makeToggleRow(pages["Dashboard"], 4, "🌙", "AFK Auto Progression",
+	makeToggleRow(pages["Main"], 4, "🌙", "AFK Auto Progression",
 		"Hides the main UI and opens the black-screen AFK monitor. Farming automation will be connected in the next stages.",
 		false, function(enabled)
 			setAfkMode(enabled)
