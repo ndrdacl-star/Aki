@@ -12254,8 +12254,7 @@ do
 						runtime.lastProgressAdvance = os.clock()
 						runtime.lastProgressQuest = quest.Text
 						QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[nextTier].Name)
-						setNpc(true)
-						pushLog("AFK NPC progression advanced in order -> " .. CONFIG.NPC_FARM_SPOTS[nextTier].Name .. " | TP " .. formatShortNumber(statsTotal))
+						pushLog("AFK NPC progression advanced in order ->  .. CONFIG.NPC_FARM_SPOTS[nextTier].Name .. " | TP " .. formatShortNumber(statsTotal))
 						report("NPC TIER UP  •  " .. CONFIG.NPC_FARM_SPOTS[nextTier].Name)
 					elseif nextTier <= #CONFIG.NPC_FARM_SPOTS and progressPct and progressPct >= gate and not statsReadable then
 						report("NPC PROGRESSION WAITING  •  TOTAL POWER DATA UNAVAILABLE")
@@ -12273,8 +12272,7 @@ do
 						if failedTier > 1 then
 							runtime.npcTier = failedTier - 1
 							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name)
-							setNpc(true)
-							report("SAFETY FALLBACK  •  " .. CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name .. " (health dropped below 65%)")
+								report("SAFETY FALLBACK  •  " .. CONFIG.NPC_FARM_SPOTS[runtime.npcTier].Name .. " (health dropped below 65%)")
 						else
 							runtime.safetyPaused = true
 							setNpc(false)
