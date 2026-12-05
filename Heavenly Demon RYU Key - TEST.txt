@@ -4646,7 +4646,7 @@ do
 		Name = "AFKMonitor",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(340, 330),
+		Size = UDim2.fromOffset(340, 410),
 		BackgroundColor3 = Color3.fromRGB(13, 13, 16),
 		BorderSizePixel = 0,
 		Visible = false,
@@ -4686,7 +4686,7 @@ do
 	local function fitAfkPanel()
 		local camera = workspace.CurrentCamera
 		local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
-		afkScale.Scale = math.clamp(math.min((viewport.X - 24) / 340, (viewport.Y - 24) / 330), 0.58, 1)
+		afkScale.Scale = math.clamp(math.min((viewport.X - 24) / 340, (viewport.Y - 24) / 410), 0.48, 1)
 	end
 	fitAfkPanel()
 	if workspace.CurrentCamera then
@@ -4840,6 +4840,96 @@ do
 	makeAfkModeButton("STATS FARMING", "STATS", 2, false)
 	makeAfkModeButton("MAIN QUESTS", "QUESTS", 3, false)
 	makeAfkModeButton("AUTO PROGRESSION", "AUTO", 4, true)
+
+	-- AFK REPUTATION TRACKER: read-only player scan; no targeting or attacking.
+	do
+		local repTargets = { "OFF", "HERO", "VILLAIN" }
+		local repButton = makeInstance("TextButton", {
+			Name = "AFKReputationTarget",
+			Position = UDim2.fromOffset(14, 282),
+			Size = UDim2.new(1, -28, 0, 28),
+			BackgroundColor3 = Color3.fromRGB(35, 27, 31),
+			AutoButtonColor = false,
+			Text = "REPUTATION TRACKER  •  OFF",
+			TextColor3 = C.text,
+			TextSize = 10,
+			Font = Enum.Font.GothamBold,
+			ZIndex = 9012,
+		}, afkPanel)
+		round(repButton, 7)
+		border(repButton, C.stroke, 1, 0.35)
+		local repResults = makeInstance("TextLabel", {
+			Name = "AFKReputationResults",
+			Position = UDim2.fromOffset(14, 316),
+			Size = UDim2.new(1, -28, 0, 78),
+			BackgroundColor3 = Color3.fromRGB(25, 25, 29),
+			Text = "Choose HERO or VILLAIN to scan nearby players.",
+			TextColor3 = C.sub,
+			TextSize = 9,
+			Font = Enum.Font.Gotham,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			ZIndex = 9012,
+		}, afkPanel)
+		round(repResults, 7)
+		local repIndex = 1
+		repButton.MouseButton1Click:Connect(function()
+			repIndex = repIndex % #repTargets + 1
+			afkState.reputationTarget = repTargets[repIndex]
+			repButton.Text = "REPUTATION TRACKER  •  " .. repTargets[repIndex]
+			repButton.BackgroundColor3 = repIndex == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
+		end)
+		local function readPlayerReputation(targetPlayer)
+			local roots = { targetPlayer, targetPlayer:FindFirstChild("leaderstats"), targetPlayer.Character }
+			for _, root in ipairs(roots) do
+				if root then
+					for key, value in pairs(root:GetAttributes()) do
+						local keyName = string.lower(tostring(key))
+						if string.find(keyName, "reputation", 1, true) or keyName == "rep" then
+							local valueText = string.upper(tostring(value))
+							if string.find(valueText, "HERO", 1, true) then return "HERO" end
+							if string.find(valueText, "VILLAIN", 1, true) then return "VILLAIN" end
+						end
+					end
+					for _, obj in ipairs(root:GetDescendants()) do
+						local keyName = string.lower(obj.Name)
+						if string.find(keyName, "reputation", 1, true) or keyName == "rep" then
+							local raw
+							if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then raw = obj.Value end
+							if raw ~= nil then
+								local valueText = string.upper(tostring(raw))
+								if string.find(valueText, "HERO", 1, true) then return "HERO" end
+								if string.find(valueText, "VILLAIN", 1, true) then return "VILLAIN" end
+							end
+						end
+					end
+				end
+			end
+			return nil
+		end
+		task.spawn(function()
+			while gui.Parent and isCurrent() do
+				local wanted = afkState.reputationTarget
+				if afkState.enabled and wanted and wanted ~= "OFF" then
+					local matches = {}
+					local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					for _, other in ipairs(Players:GetPlayers()) do
+						if other ~= player and readPlayerReputation(other) == wanted then
+							local theirRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+							local distance = myRoot and theirRoot and math.floor((myRoot.Position - theirRoot.Position).Magnitude) or nil
+							table.insert(matches, other.Name .. (distance and ("  •  " .. distance .. " studs") or "  •  distance N/A"))
+						end
+					end
+					table.sort(matches)
+					repResults.Text = #matches > 0 and (wanted .. " PLAYERS (" .. #matches .. ")\n" .. table.concat(matches, "\n")) or ("NO " .. wanted .. " PLAYERS DETECTED\nReputation data may not be exposed by the game.")
+				elseif not wanted or wanted == "OFF" then
+					repResults.Text = "Choose HERO or VILLAIN to scan nearby players."
+				end
+				task.wait(2)
+			end
+		end)
+	end
 
 	local afkToggle = makeInstance("TextButton", {
 		Name = "AFKReturnToggle",
