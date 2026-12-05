@@ -6546,14 +6546,12 @@ do
 								end
 								pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
 								activeBaseline, activeSince = current, now
-								cycleIndex = (cycleIndex % #enabled) + 1
 								activeKey = nil
 							end
 						else
 							-- Leg weight has no matching FS/BT stat tick watcher.
 							if activeSince == 0 then activeSince = os.clock() end
 							if os.clock() - activeSince >= 0.65 then
-								cycleIndex = (cycleIndex % #enabled) + 1
 								activeKey = nil
 							end
 						end
