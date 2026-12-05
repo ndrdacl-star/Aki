@@ -12057,88 +12057,212 @@ stopAllFarming = function()
 	pushLog("STOP ALL: farming automation stopped")
 end
 
---// AFK MODE AUTOMATION BRIDGE (Stage 2)
--- Reuses the existing farm controllers; this loop never creates duplicate farming loops.
+--// AFK MODE AUTOMATION BRIDGE (Stage 3: configurable goals + shard item loop)
+-- Reuses existing farm controllers and the existing shop pack remote.
 do
-	local runtime = { active = false, previous = nil, lastMode = nil }
+	local runtime = { active = false, previous = nil, lastMode = nil, lastPackAt = 0, itemSeen = nil, lastBalanced = 0, balancedPick = "QUESTS" }
+	local function applyQuest(on) setFarmToggle("AUTO_SATH_QUEST", on) end
+	local function setNpc(on) if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end end
+	local function setStats(on) if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end end
+	local function report(message)
+		local state = genv.RYU_HUB_AFK_STATE
+		if state and state.setStatus then pcall(state.setStatus, message) end
+	end
+	local function containsItemText(value, wanted)
+		if type(value) == "string" then return string.lower(value) == string.lower(wanted) end
+		if type(value) == "table" then
+			for _, v in pairs(value) do if containsItemText(v, wanted) then return true end end
+		end
+		return false
+	end
+	local function itemOwned(wanted)
+		if runtime.itemSeen == wanted then return true end
+		local roots = { player.Character, player:FindFirstChildOfClass("Backpack"), player:FindFirstChild("Backpack") }
+		local pg = player:FindFirstChild("PlayerGui")
+		if pg then
+			for _, screen in ipairs(pg:GetChildren()) do
+				if screen ~= gui then roots[#roots + 1] = screen end
+			end
+		end
+		for _, root in ipairs(roots) do
+			if root then
+				for _, obj in ipairs(root:GetDescendants()) do
+					if obj:IsA("Tool") and string.lower(obj.Name) == string.lower(wanted) then return true end
+					if (obj:IsA("BoolValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") or obj:IsA("StringValue"))
+						and string.lower(obj.Name) == string.lower(wanted) then
+						if obj:IsA("BoolValue") and obj.Value or not obj:IsA("BoolValue") then return true end
+					end
+					if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+						if string.lower(string.gsub(obj.Text or "", "^%s*(.-)%s*$", "%1")) == string.lower(wanted) then
+							local parent = obj.Parent
+							local context = ""
+						for _ = 1, 4 do
+							if not parent then break end
+							context = context .. " " .. string.lower(parent.Name)
+							parent = parent.Parent
+						end
+						if string.find(context, "inventory", 1, true) or string.find(context, "owned", 1, true)
+							or string.find(context, "collection", 1, true) or string.find(context, "equip", 1, true) then return true end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	local function watchCraftResults()
+		local rs = game:GetService("ReplicatedStorage")
+		local remote = rs:FindFirstChild("RemoteEvent")
+		if remote and remote:IsA("RemoteEvent") then
+			remote.OnClientEvent:Connect(function(...)
+				local wanted = genv.RYU_HUB_AFK_STATE and genv.RYU_HUB_AFK_STATE.settings
+				local item = wanted and wanted.itemIndex
+				local names = {
+					"Demon Wings", "Eye of Abyss", "Darkness", "Obsidian Wings", "Bubble", "Radiance",
+					"Frost Feather Wings", "Inner Burst", "Halo", "Phantom Wings", "Toxic Smog", "Death Walker",
+					"Sunblades Wings", "Wraith", "Divine Pillar", "Loki Wings", "Blue and Red", "Tidal Surge",
+					"Phoenix Wings", "Thunder God", "Soul", "Valkyrie Wings", "Holy Beacon",
+					"Venom Fang Wings", "Abyssal Tide", "Archdemon Wings", "Void",
+				}
+				local target = names[item or 1]
+				if target and containsItemText({...}, target) then runtime.itemSeen = target end
+			end)
+		end
+	end
+	pcall(watchCraftResults)
 	task.spawn(function()
-		local function applyQuest(on)
-			setFarmToggle("AUTO_SATH_QUEST", on)
-		end
-		local function setNpc(on)
-			if QUEST_API.setNpcFarm then pcall(QUEST_API.setNpcFarm, on) end
-		end
-		local function setStats(on)
-			if QUEST_API.setStatFarm then pcall(QUEST_API.setStatFarm, on) end
-		end
-		local function report(message)
-			local state = genv.RYU_HUB_AFK_STATE
-			if state and state.setStatus then pcall(state.setStatus, message) end
-		end
 		while gui.Parent and isCurrent() do
 			local state = genv.RYU_HUB_AFK_STATE
 			if state and state.enabled then
 				if not runtime.active then
 					runtime.active = true
 					runtime.previous = {
-						quest = CONFIG.AUTO_SATH_QUEST,
-						npc = npcFarmEnabled,
-						stats = statFarmEnabled,
-						ms = CONFIG.AUTO_FARM_MS,
-						jf = CONFIG.AUTO_FARM_JF,
+						quest = CONFIG.AUTO_SATH_QUEST, npc = npcFarmEnabled, stats = statFarmEnabled,
+						ms = CONFIG.AUTO_FARM_MS, jf = CONFIG.AUTO_FARM_JF,
 					}
 					stopAllRequested = false
 					pushLog("AFK automation controller started")
 				end
-				local wantsQuest = state.autoProgression == true or (state.modes and state.modes.QUESTS == true)
-				local wantsNpc = not wantsQuest and state.modes and state.modes.NPC == true
-				local wantsStats = not wantsQuest and not wantsNpc and state.modes and state.modes.STATS == true
-				local mode = wantsQuest and (state.autoProgression and "AUTO PROGRESSION" or "MAIN QUESTS")
-					or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
+				local cfg = state.settings
+				local goals = cfg and cfg.goals or {}
+				local wantsQuest = goals.QUESTS == true or (state.modes and state.modes.QUESTS == true) or state.autoProgression == true
+				local wantsNpc = goals.NPC == true or (state.modes and state.modes.NPC == true)
+				local wantsStats = goals.STATS == true or (state.modes and state.modes.STATS == true)
+				local wantsShards = goals.SHARDS == true
+				local priority = cfg and cfg.priority or "Balanced"
+				local mode
+				if wantsShards then
+					mode = "SHARD ITEM FARM"
+				elseif priority == "Main Quest First" then
+					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
+				elseif priority == "NPC Progress First" then
+					mode = wantsNpc and "NPC FARMING" or (wantsQuest and "MAIN QUESTS" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
+				elseif wantsQuest and wantsNpc then
+					if os.clock() - runtime.lastBalanced >= 45 then
+						runtime.balancedPick = runtime.balancedPick == "QUESTS" and "NPC" or "QUESTS"
+						runtime.lastBalanced = os.clock()
+					end
+					mode = runtime.balancedPick == "NPC" and "NPC FARMING" or "MAIN QUESTS"
+				else
+					mode = wantsQuest and "MAIN QUESTS" or (wantsNpc and "NPC FARMING" or (wantsStats and "STATS FARMING" or "IDLE — SELECT A GOAL"))
+				end
 				local modeChanged = runtime.lastMode ~= mode
 				if modeChanged then
 					runtime.lastMode = mode
 					pushLog("AFK goal: " .. mode)
 				end
-				if modeChanged and wantsQuest then
-					-- Sath's existing quest controller chooses the correct stat/NPC action per objective.
-					applyQuest(true)
-					report(state.autoProgression
-						and "AFK ACTIVE  •  AUTO PROGRESSION: MAIN QUESTS"
-						or "AFK ACTIVE  •  MAIN QUESTS")
-				elseif modeChanged and wantsNpc then
-					applyQuest(false)
-					setStats(false)
-					CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
-					setNpc(true)
-					report("AFK ACTIVE  •  NPC FARMING")
-				elseif modeChanged and wantsStats then
-					applyQuest(false)
-					setNpc(false)
-					setStats(true)
-					report("AFK ACTIVE  •  STATS FARMING")
-				elseif modeChanged then
-					applyQuest(false)
-					setNpc(false)
-					setStats(false)
-					CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
-					report("AFK ACTIVE  •  IDLE — SELECT A GOAL")
+				if modeChanged then
+					if mode == "MAIN QUESTS" then
+						setNpc(false); setStats(false); applyQuest(true)
+						report("AFK ACTIVE  •  MAIN QUESTS")
+					elseif mode == "NPC FARMING" then
+						applyQuest(false); setStats(false)
+						if cfg and cfg.npcIndex and CONFIG.NPC_FARM_SPOTS[cfg.npcIndex] then
+							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[cfg.npcIndex].Name)
+						end
+						setNpc(true); report("AFK ACTIVE  •  NPC FARMING")
+					elseif mode == "STATS FARMING" then
+						applyQuest(false); setNpc(false)
+						if cfg then
+							for i, opt in ipairs(CONFIG.STAT_OPTIONS) do
+								if opt.Category == cfg.statKey then QUEST_API.selectStat(i); break end
+							end
+						end
+						setStats(true); report("AFK ACTIVE  •  STATS FARMING")
+					elseif mode == "SHARD ITEM FARM" then
+						applyQuest(false); setStats(false)
+						if cfg and cfg.npcIndex and CONFIG.NPC_FARM_SPOTS[cfg.npcIndex] then
+							QUEST_API.selectNpc(CONFIG.NPC_FARM_SPOTS[cfg.npcIndex].Name)
+						end
+						setNpc(true); report("AFK ACTIVE  •  FARMING SHARDS FOR ITEM")
+					else
+						applyQuest(false); setNpc(false); setStats(false)
+						CONFIG.AUTO_FARM_MS, CONFIG.AUTO_FARM_JF = false, false
+						report("AFK ACTIVE  •  IDLE — SELECT A GOAL")
+					end
+				end
+				if mode == "STATS FARMING" and cfg then
+					local target = parseShortNumber(cfg.statTarget)
+					local current = tonumber(readPlayerStatValue(cfg.statKey)) or 0
+					if target and current >= target then
+						goals.STATS = false
+						setStats(false)
+						runtime.lastMode = nil
+						pushLog("AFK stat goal reached: " .. tostring(cfg.statKey) .. " " .. formatShortNumber(current))
+						report("STAT GOAL COMPLETE  •  " .. tostring(cfg.statKey))
+					end
+				end
+				if mode == "SHARD ITEM FARM" and cfg then
+					local shop = genv.RYU_HUB_SHOP_API
+					local itemName, packNo = nil, nil
+					if shop and shop.packs then
+						local itemIndex = cfg.itemIndex or 1
+						local count = 0
+						for p, pack in ipairs(shop.packs) do
+							for _, item in ipairs(pack.Items) do
+								count += 1
+								if count == itemIndex then itemName, packNo = item[1], p; break end
+							end
+							if itemName then break end
+						end
+					end
+					if itemName and itemOwned(itemName) then
+						goals.SHARDS = false
+						setNpc(false)
+						runtime.lastMode = nil
+						pushLog("AFK item goal obtained: " .. itemName)
+						report("ITEM OBTAINED  •  " .. itemName .. "  •  GOAL COMPLETE")
+					else
+						local pack = shop and shop.packs and packNo and shop.packs[packNo]
+						local amount = cfg.openAmount or 1
+						local amountIndex = amount == 9 and 3 or (amount == 3 and 2 or 1)
+						local cost = pack and parseShortNumber(pack.Open[amountIndex]) or nil
+						local checkpoint = parseShortNumber(cfg.shardTarget) or 0
+						local shards = tonumber(readPlayerStatValue("SHARDS")) or 0
+						if pack and cost and shards >= math.max(cost, checkpoint) and os.clock() - runtime.lastPackAt >= 2.5 then
+							local api = shop.openPack
+							local ok = api and api(packNo, amount, pack.Open[amountIndex], true)
+							runtime.lastPackAt = os.clock()
+							if ok then
+								report("OPENING " .. itemName .. "  •  " .. tostring(shards) .. " SHARDS")
+							else
+								report("PACK OPEN FAILED  •  CHECK SHOP / REMOTE")
+							end
+						else
+							report("FARMING SHARDS FOR " .. tostring(itemName) .. "  •  " .. formatShortNumber(shards) .. " / " .. tostring(cfg.shardTarget))
+						end
+					end
 				end
 			else
 				if runtime.active then
 					local previous = runtime.previous or {}
-					applyQuest(previous.quest == true)
-					setNpc(previous.npc == true)
-					setStats(previous.stats == true)
-					setFarmToggle("FARM_MS", previous.ms == true)
-					setFarmToggle("FARM_JF", previous.jf == true)
-					runtime.active = false
-					runtime.previous = nil
-					runtime.lastMode = nil
+					applyQuest(previous.quest == true); setNpc(previous.npc == true); setStats(previous.stats == true)
+					setFarmToggle("FARM_MS", previous.ms == true); setFarmToggle("FARM_JF", previous.jf == true)
+					runtime.active, runtime.previous, runtime.lastMode = false, nil, nil
 					pushLog("AFK automation stopped; previous farm settings restored")
 				end
 			end
-			task.wait(0.8)
+			task.wait(1)
 		end
 	end)
 end
