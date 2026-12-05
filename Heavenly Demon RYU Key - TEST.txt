@@ -91,10 +91,11 @@ local CONFIG = {
 	-- Auto Execute needs a source to reload. Use ONE of these:
 	--  (a) AUTO_EXECUTE_URL  = raw URL of this script (loadstring(game:HttpGet(url)))
 	--  (b) save this whole script as AUTO_EXECUTE_FILE inside your executor's workspace folder
-	AUTO_EXECUTE_URL      = "https://raw.githubusercontent.com/ndrdacl-star/ryu-hub-key-system/main/Heavenly%20Demon%20RYU%20Key.txt",
-	AUTO_EXECUTE_FILE     = "RYU_Hub.lua",
-	-- Extra file names checked if AUTO_EXECUTE_FILE is not found (executor workspace folder)
-	AUTO_EXECUTE_FILE_ALT = { "Demonic_Sect_Hub.lua", "Demonic_Sect_Hub.txt", "RYU_Hub.txt", "Demonic_Sect_Hub.luau" },
+	-- TEST COPY: keep teleport auto-execute pointed at TEST, never production.
+	AUTO_EXECUTE_URL      = "https://raw.githubusercontent.com/ndrdacl-star/ryu-hub-key-system/main/Heavenly%20Demon%20RYU%20Key%20-%20TEST.txt",
+	AUTO_EXECUTE_FILE     = "RYU_Hub_TEST.lua",
+	-- TEST-only fallback names; do not reuse production/local MAIN filenames.
+	AUTO_EXECUTE_FILE_ALT = { "RYU_Hub_TEST.txt", "Demonic_Sect_Hub_TEST.lua", "Demonic_Sect_Hub_TEST.txt" },
 
 	-- Save Config
 	CONFIG_FILE_BASE      = "RYU_Hub_Config", -- file becomes RYU_Hub_Config_<UserId>.json
