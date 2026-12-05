@@ -3915,6 +3915,100 @@ if CONFIG.BACKGROUND_IMAGE ~= "" then
 	end
 end
 
+-- Full-window crimson energy vortex. Kept at the background ZIndex so later UI controls stay readable.
+do
+	local vortex = makeInstance("Frame", {
+		Name = "CrimsonEnergyVortex",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(24, 3, 9),
+		BackgroundTransparency = 0.42,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, win)
+
+	local wash = makeInstance("UIGradient", {
+		Rotation = 0,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 3, 10)),
+			ColorSequenceKeypoint.new(0.28, Color3.fromRGB(82, 8, 23)),
+			ColorSequenceKeypoint.new(0.52, Color3.fromRGB(145, 15, 37)),
+			ColorSequenceKeypoint.new(0.76, Color3.fromRGB(48, 5, 17)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 3, 9)),
+		}),
+	}, vortex)
+
+	local rings = {}
+	for i = 1, 5 do
+		local diameter = 150 + i * 86
+		local ring = makeInstance("Frame", {
+			Name = "VortexRing" .. i,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.54),
+			Size = UDim2.fromOffset(diameter, diameter),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Rotation = i * 23,
+			ZIndex = 1,
+		}, vortex)
+		makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
+		local stroke = makeInstance("UIStroke", {
+			Thickness = i % 2 == 0 and 2 or 3,
+			Transparency = 0.38 + i * 0.075,
+			Color = Color3.fromRGB(245, 42 + i * 5, 68 + i * 4),
+		}, ring)
+		makeInstance("UIGradient", {
+			Rotation = i * 37,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 25, 58)),
+				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(95, 5, 25)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 105, 115)),
+			}),
+		}, stroke)
+		rings[i] = ring
+	end
+
+	local core = makeInstance("Frame", {
+		Name = "VortexCore",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.54),
+		Size = UDim2.fromOffset(116, 116),
+		BackgroundColor3 = Color3.fromRGB(125, 5, 28),
+		BackgroundTransparency = 0.32,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, vortex)
+	makeInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, core)
+	makeInstance("UIGradient", {
+		Rotation = 35,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 45, 70)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(62, 2, 19)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 8, 42)),
+		}),
+	}, core)
+
+	task.spawn(function()
+		local direction = 1
+		while vortex.Parent do
+			tween(wash, TweenInfo.new(12, Enum.EasingStyle.Linear), { Rotation = wash.Rotation + 360 })
+			for i, ring in ipairs(rings) do
+				if ring.Parent then
+					tween(ring, TweenInfo.new(8 + i * 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+						Rotation = ring.Rotation + (i % 2 == 0 and -180 or 180),
+						Size = UDim2.fromOffset(150 + i * 86 + 18 * direction, 150 + i * 86 + 18 * direction),
+					})
+				end
+			end
+			tween(core, TweenInfo.new(3.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+				Size = UDim2.fromOffset(direction == 1 and 138 or 108, direction == 1 and 138 or 108),
+				BackgroundTransparency = direction == 1 and 0.2 or 0.4,
+			})
+			direction = -direction
+			task.wait(8)
+		end
+	end)
+end
+
 -- Top Header Bar with (—), (■), and (X)
 local topBar = makeInstance("Frame", {
 	Size = UDim2.new(1, 0, 0, 42),
