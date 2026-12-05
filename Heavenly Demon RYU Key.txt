@@ -9973,7 +9973,9 @@ resetFakeBtn.MouseButton1Click:Connect(function()
 end)
 end -- isolate Fake Username UI locals to stay below Luau register limit
 
-do -- Copy Character and Spectate controls use a separate local scope
+local getSelectedServerPlayer
+
+do -- Copy Character controls: isolate UI locals from Spectate
 
 local function getServerPlayerOptions()
 	local list = {}
@@ -9996,7 +9998,7 @@ local function getServerPlayerOptions()
 	return list
 end
 
-local _, _, getSelectedServerPlayer = makeSearchDropdownRow(
+local _, _, selectedPlayerGetter = makeSearchDropdownRow(
 	settingsPage,
 	6,
 	"👤",
@@ -10010,6 +10012,7 @@ local _, _, getSelectedServerPlayer = makeSearchDropdownRow(
 		end
 	end
 )
+getSelectedServerPlayer = selectedPlayerGetter
 
 local copyActionRow = makeInstance("Frame", {
 	LayoutOrder = 7,
@@ -10059,6 +10062,9 @@ copyNowBtn.MouseButton1Click:Connect(function()
 end)
 
 restoreCharBtn.MouseButton1Click:Connect(restoreOriginalCharacter)
+end -- release Copy Character UI locals
+
+do -- Spectate controls use their own local scope
 
 --// Spectate Player: the camera follows the selected player until you turn it off
 local spectatePlayer = nil
