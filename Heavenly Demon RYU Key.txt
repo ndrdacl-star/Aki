@@ -9219,6 +9219,33 @@ do
 	local hopping = false
 	local lastHopAt = 0
 
+	-- Client-only range orb: created by this client and parented to the local character root.
+	-- It is visible only while Auto Hop is enabled and tracks the configured detection radius.
+	local hopRangeOrb = Instance.new("SphereHandleAdornment")
+	hopRangeOrb.Name = "RYU_AutoHopRange_Local"
+	hopRangeOrb.Color3 = C.accent
+	hopRangeOrb.Transparency = 0.82
+	hopRangeOrb.AlwaysOnTop = false
+	hopRangeOrb.ZIndex = 1
+	hopRangeOrb.Visible = false
+
+	task.spawn(function()
+		while gui.Parent and isCurrent() do
+			local character = player.Character
+			local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+			if root then
+				if hopRangeOrb.Parent ~= root then hopRangeOrb.Parent = root end
+				hopRangeOrb.Adornee = root
+				hopRangeOrb.Radius = math.max(1, CONFIG.AUTO_HOP_RADIUS)
+				hopRangeOrb.Visible = CONFIG.AUTO_HOP_ENABLED == true
+			else
+				hopRangeOrb.Visible = false
+			end
+			task.wait(0.1)
+		end
+		hopRangeOrb:Destroy()
+	end)
+
 	local RECENT_FILE = "RYU_Hub_recent_servers.json"
 	local function loadRecent()
 		local out = {}
