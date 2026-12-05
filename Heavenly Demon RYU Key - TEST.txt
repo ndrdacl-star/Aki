@@ -4881,27 +4881,60 @@ do
 			repButton.BackgroundColor3 = repIndex == 1 and Color3.fromRGB(35, 27, 31) or C.pillOn
 		end)
 		local function readPlayerReputation(targetPlayer)
-			local roots = { targetPlayer, targetPlayer:FindFirstChild("leaderstats"), targetPlayer.Character }
+			-- SPTS reputation is signed: positive = Hero, negative = Villain, zero = Innocent.
+			-- Some builds expose a numeric Reputation value; others may expose the title text.
+			local titleSide = {
+				protector = "HERO", guardian = "HERO", superhero = "HERO", punisher = "HERO",
+				lightbringer = "HERO", saint = "HERO", paragon = "HERO", lionheart = "HERO",
+				["chosen one"] = "HERO", liberator = "HERO", ["one with glory"] = "HERO",
+				wonderbringer = "HERO", benefactor = "HERO", executioner = "HERO",
+				morningstar = "HERO", ["flames of fire"] = "HERO", ["blinding lights"] = "HERO",
+				["peace dominion"] = "HERO", constellations = "HERO", ["supreme unknown"] = "HERO",
+				["eternal life"] = "HERO", ["savior of worlds"] = "HERO",
+				lawbreaker = "VILLAIN", criminal = "VILLAIN", supervillain = "VILLAIN",
+				devilish = "VILLAIN", satanic = "VILLAIN", hellish = "VILLAIN",
+				death = "VILLAIN", archdemon = "VILLAIN", ["the devourer"] = "VILLAIN",
+				["wicked revengers"] = "VILLAIN", soulcounter = "VILLAIN", ["the dark sun"] = "VILLAIN",
+				["infernal judge"] = "VILLAIN", ["the last nemesis"] = "VILLAIN",
+				["minister of chaos"] = "VILLAIN", ["great disaster"] = "VILLAIN",
+				["ruler of all evil"] = "VILLAIN", ["inferno furies"] = "VILLAIN",
+				warmaster = "VILLAIN", ["lord of calamity"] = "VILLAIN",
+				["false god"] = "VILLAIN", ["harbinger of doom"] = "VILLAIN",
+			}
+			local function classify(key, raw)
+				local keyName = string.lower(tostring(key or ""))
+				if not (string.find(keyName, "reputation", 1, true) or keyName == "rep" or string.find(keyName, "title", 1, true)) then return nil end
+				if type(raw) == "number" then
+					if raw > 0 then return "HERO" elseif raw < 0 then return "VILLAIN" end
+				elseif raw ~= nil then
+					local valueText = string.lower(tostring(raw))
+					if string.find(valueText, "hero", 1, true) then return "HERO" end
+					if string.find(valueText, "villain", 1, true) then return "VILLAIN" end
+					for title, side in pairs(titleSide) do
+						if valueText == title or string.find(valueText, title, 1, true) then return side end
+					end
+				end
+				return nil
+			end
+			local roots = { targetPlayer, targetPlayer.Character }
 			for _, root in ipairs(roots) do
 				if root then
 					for key, value in pairs(root:GetAttributes()) do
-						local keyName = string.lower(tostring(key))
-						if string.find(keyName, "reputation", 1, true) or keyName == "rep" then
-							local valueText = string.upper(tostring(value))
-							if string.find(valueText, "HERO", 1, true) then return "HERO" end
-							if string.find(valueText, "VILLAIN", 1, true) then return "VILLAIN" end
-						end
+						local side = classify(key, value)
+						if side then return side end
 					end
 					for _, obj in ipairs(root:GetDescendants()) do
-						local keyName = string.lower(obj.Name)
-						if string.find(keyName, "reputation", 1, true) or keyName == "rep" then
-							local raw
-							if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then raw = obj.Value end
-							if raw ~= nil then
-								local valueText = string.upper(tostring(raw))
-								if string.find(valueText, "HERO", 1, true) then return "HERO" end
-								if string.find(valueText, "VILLAIN", 1, true) then return "VILLAIN" end
-							end
+						for key, value in pairs(obj:GetAttributes()) do
+							local side = classify(key, value)
+							if side then return side end
+						end
+						local raw
+						if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then raw = obj.Value end
+						local side = classify(obj.Name, raw)
+						if side then return side end
+						if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+							side = classify("title", obj.Text)
+							if side then return side end
 						end
 					end
 				end
@@ -4922,7 +4955,7 @@ do
 						end
 					end
 					table.sort(matches)
-					repResults.Text = #matches > 0 and (wanted .. " PLAYERS (" .. #matches .. ")\n" .. table.concat(matches, "\n")) or ("NO " .. wanted .. " PLAYERS DETECTED\nReputation data may not be exposed by the game.")
+					repResults.Text = #matches > 0 and (wanted .. " PLAYERS (" .. #matches .. ")\n" .. table.concat(matches, "\n")) or ("NO " .. wanted .. " PLAYERS DETECTED\nNo matching numeric reputation or known title was readable.")
 				elseif not wanted or wanted == "OFF" then
 					repResults.Text = "Choose HERO or VILLAIN to scan nearby players."
 				end
