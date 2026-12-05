@@ -8180,15 +8180,82 @@ end)()
 end
 
 do
---// 6. WIKI PAGE
+--// 6. WIKI PAGE - BROWSEABLE GAME GUIDE
 local wikiPage = pages["Wiki"]
+
+local WIKI_BASE = "https://superpowertrainingsimulator.wiki"
+local WIKI_SECTIONS = {
+	{ Key = "Overview", Icon = "🏠", Title = "Start Here", Description = "A quick map of the SPTS guide.", Url = WIKI_BASE, Items = {
+		{ "Five trainable stats", "Fist Strength, Body Toughness, Movement Speed, Jump Force and Psychic Power." },
+		{ "How to progress", "Train your stats, complete Sath's quests, unlock skills and move to stronger training areas." },
+		{ "Keep in mind", "Requirements, multipliers and prices can change after game updates." },
+	}},
+	{ Key = "Stats", Icon = "💪", Title = "Stats", Description = "What each stat affects and how gains work.", Url = WIKI_BASE .. "/wiki/stats", Items = {
+		{ "Fist Strength (FS)", "Increases punch and energy-attack damage." },
+		{ "Body Toughness (BT)", "Increases health and defence against punches." },
+		{ "Movement Speed (MS)", "Improves running speed and Teleport distance." },
+		{ "Jump Force (JF)", "Improves jump height and flight speed." },
+		{ "Psychic Power (PP)", "Affects psychic attacks, detection and psychic defence." },
+	}},
+	{ Key = "Training Areas", Icon = "📍", Title = "Training Areas", Description = "Find the right training area for each stat.", Url = WIKI_BASE .. "/wiki/training-areas", Items = {
+		{ "Fist Strength", "Rock, Crystal and the God Star progression areas." },
+		{ "Body Toughness", "Training pools and progressively stronger hazard areas." },
+		{ "Psychic Power", "Floating Zen Temple training areas." },
+		{ "Movement Speed / Jump Force", "Use weights instead of dedicated training areas." },
+	}},
+	{ Key = "Weights", Icon = "🏋️", Title = "Weights", Description = "Weight multipliers and stat requirements.", Url = WIKI_BASE .. "/wiki/weights", Items = {
+		{ "Movement Speed", "Weights multiply Movement Speed training gains." },
+		{ "Jump Force", "The same weights also multiply Jump Force training gains." },
+		{ "Requirements", "Each weight requires enough MS and JF; check the live wiki for the latest table." },
+	}},
+	{ Key = "Skills", Icon = "⚡", Title = "Skills", Description = "Unlock requirements, controls and skill effects.", Url = WIKI_BASE .. "/wiki/skills", Items = {
+		{ "Movement skills", "Walk/Run, Dash, Teleport and Fly." },
+		{ "Combat skills", "Punch, Energy Sphere Punch, Bullet Punch and other attacks." },
+		{ "Psychic / defence", "Invisibility, Soul Attack, Damage Reflection and aura controls." },
+		{ "Unlocking", "Many skills are unlocked by progressing through Sath's main quests." },
+	}},
+	{ Key = "Quests", Icon = "📜", Title = "Quests", Description = "Main, daily, weekly and special objectives.", Url = WIKI_BASE .. "/wiki/quests", Items = {
+		{ "Main Quests", "Progression objectives that unlock features and skills." },
+		{ "Daily Quests", "Repeatable objectives and rewards." },
+		{ "Weekly Quests", "Longer-term objectives and rewards." },
+		{ "Special Quests", "Special objectives; check the wiki for current requirements." },
+	}},
+	{ Key = "Progression", Icon = "🌟", Title = "Progression", Description = "Tokens, multipliers, ranks, auras and more.", Url = WIKI_BASE .. "/category/progression", Items = {
+		{ "Tokens & multipliers", "Learn how to earn and spend tokens to improve training gains." },
+		{ "Ranks", "Total Power contributes to rank progression." },
+		{ "Auras & Presence", "Auras provide bonuses and other effects." },
+		{ "Other unlocks", "Explore reputation, armor, wings and trophies." },
+	}},
+	{ Key = "NPCs", Icon = "🧑", Title = "NPCs", Description = "Quest givers, gangs and shop characters.", Url = WIKI_BASE .. "/category/npcs", Items = {
+		{ "Sath", "Main quest giver and an important progression character." },
+		{ "Gangs", "NPC groups and related encounters." },
+		{ "Shard Collector", "A character connected to shard collection." },
+		{ "Shop Keeper", "Shop-related character and services." },
+	}},
+	{ Key = "Shop", Icon = "🛒", Title = "Shop", Description = "Browse shop and Robux-shop information.", Url = WIKI_BASE .. "/category/shop", Items = {
+		{ "Shop information", "Check current items, prices and purchase details on the wiki." },
+		{ "Robux Shop", "See the wiki's Robux shop reference." },
+	}},
+	{ Key = "Guides", Icon = "📖", Title = "Guides", Description = "Beginner help, FAQ and number abbreviations.", Url = WIKI_BASE .. "/category/guides", Items = {
+		{ "Beginner's Guide", "A starting route for new players." },
+		{ "FAQ", "Answers to common gameplay questions." },
+		{ "Number Abbreviations", "Understand large stat and currency values." },
+		{ "Glossary", "Look up game terms." },
+	}},
+	{ Key = "RYU Hub", Icon = "🐉", Title = "RYU Hub Reference", Description = "Quick notes about features included in this hub.", Url = WIKI_BASE, Items = {
+		{ "Stat farming", "The Location and Auto Farm Stats pages contain the hub's configured training spots." },
+		{ "NPC farming", "The Auto Farm NPC page contains the hub's configured NPC targets." },
+		{ "Estimators", "The Auto Farm Stats page includes stat-gain and token estimators." },
+		{ "Logs", "Use Logs to review recent hub actions and diagnostics." },
+	}},
+}
 
 local wikiSearchBox = makeInstance("TextBox", {
 	LayoutOrder = 1,
 	Size = UDim2.new(1, 0, 0, 32),
 	BackgroundColor3 = C.card,
 	Text = "",
-	PlaceholderText = "Search spots, stats, NPCs, or features...",
+	PlaceholderText = "Search sections and topics...",
 	TextColor3 = C.text,
 	PlaceholderColor3 = C.sub,
 	TextSize = 11,
@@ -8198,83 +8265,180 @@ local wikiSearchBox = makeInstance("TextBox", {
 sphere(wikiSearchBox)
 border(wikiSearchBox)
 
-local wikiEntriesHolder = makeInstance("Frame", {
+local wikiIntro = makeInstance("Frame", {
 	LayoutOrder = 2,
-	Size = UDim2.new(1, 0, 0, 120),
+	Size = UDim2.new(1, 0, 0, 62),
+	BackgroundColor3 = C.cardAlt,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+}, wikiPage)
+round(wikiIntro, 14)
+border(wikiIntro, C.stroke, 1, 0.55)
+makeInstance("TextLabel", {
+	Position = UDim2.fromOffset(12, 7),
+	Size = UDim2.new(1, -24, 0, 20),
+	BackgroundTransparency = 1,
+	Text = "📚  SPTS FIELD GUIDE",
+	TextColor3 = C.text,
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, wikiIntro)
+makeInstance("TextLabel", {
+	Position = UDim2.fromOffset(12, 29),
+	Size = UDim2.new(1, -24, 0, 25),
+	BackgroundTransparency = 1,
+	Text = "Choose a category below. Open the linked wiki page for full tables and images.",
+	TextColor3 = C.sub,
+	TextSize = 10,
+	Font = Enum.Font.Gotham,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, wikiIntro)
+
+local wikiSectionHolder = makeInstance("Frame", {
+	LayoutOrder = 3,
+	Size = UDim2.new(1, 0, 0, 0),
 	BackgroundTransparency = 1,
 }, wikiPage)
+local wikiGrid = makeInstance("UIGridLayout", {
+	CellSize = UDim2.new(0.5, -4, 0, 34),
+	CellPadding = UDim2.fromOffset(8, 6),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, wikiSectionHolder)
+wikiSectionHolder.Size = UDim2.new(1, 0, 0, math.ceil(#WIKI_SECTIONS / 2) * 40)
 
+local wikiEntriesHolder = makeInstance("Frame", {
+	LayoutOrder = 4,
+	Size = UDim2.new(1, 0, 0, 100),
+	BackgroundTransparency = 1,
+}, wikiPage)
 makeInstance("UIListLayout", {
 	Padding = UDim.new(0, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, wikiEntriesHolder)
 
-local WIKI_ITEMS = {
-	{ Title = "Fist Strength (" .. CONFIG.FS_TOOL_NAME .. ")", Meta = "Stone (408, 272, 984) • Crystal (-2276, 1943, 1058) • 1B FS • 100B FS • 10T FS" },
-	{ Title = "Body Toughness Spots",                          Meta = "100 BT • 10K BT • 100K BT • 1M BT • 10M BT • 1B BT • 100B BT • 10T BT" },
-	{ Title = "Psychic (" .. CONFIG.PSY_TOOL_NAME .. ")",     Meta = "1M PSY (-2528, 5486, -537) • 1B PSY • 1T PSY • 1QA PSY" },
-	{ Title = "Separated Stat & Token Estimators",            Meta = "Stat estimator tracks per-tick/interval gains; Token estimator multiplies tokens/min by min/hr/day" },
-	{ Title = "NPC Targets & Spots",                          Meta = "Bully • Gangster • Crusher • Scarface • The Bolt • Primal • Rogue • Slayer" },
-	{ Title = "Auto Bring + Sphere Punch",                    Meta = "Pulls living NPCs in front of you & fires { 'Skill_SpherePunch', aimVec }" },
-	{ Title = "Return & Re-Equip on Death",                   Meta = "Returns to last spot and re-equips grinding tool after respawn" },
-}
+local selectedWikiSection = "Overview"
+local function openWikiPage(url)
+	local ok = pcall(function()
+		game:GetService("GuiService"):OpenBrowserWindow(url)
+	end)
+	if not ok then
+		local copied = false
+		if type(setclipboard) == "function" then
+			copied = pcall(setclipboard, url)
+		elseif type(toclipboard) == "function" then
+			copied = pcall(toclipboard, url)
+		end
+		pushLog(copied and "Wiki link copied to clipboard" or ("Open this wiki link: " .. url))
+	end
+end
 
-local function rebuildWikiList(filterText)
+local function renderWikiSection(filterText)
 	for _, child in ipairs(wikiEntriesHolder:GetChildren()) do
-		if child:IsA("Frame") then
-			child:Destroy()
-		end
+		if child:IsA("Frame") then child:Destroy() end
 	end
+	local selected
+	for _, section in ipairs(WIKI_SECTIONS) do
+		if section.Key == selectedWikiSection then selected = section break end
+	end
+	if not selected then return end
 	local q = string.lower(filterText or "")
-	local count = 0
-	for i, entry in ipairs(WIKI_ITEMS) do
-		local hay = string.lower(entry.Title .. " " .. entry.Meta)
-		if q == "" or string.find(hay, q, 1, true) then
-			count += 1
-			local row = makeInstance("Frame", {
-				LayoutOrder = i,
-				Size = UDim2.new(1, 0, 0, 48),
-				BackgroundColor3 = C.card,
-				BackgroundTransparency = 0.25,
-				BorderSizePixel = 0,
-			}, wikiEntriesHolder)
-			round(row, 14)
-			border(row, C.stroke, 1, 0.55)
-
-			makeInstance("TextLabel", {
-				Position = UDim2.fromOffset(14, 5),
-				Size = UDim2.new(1, -28, 0, 16),
-				BackgroundTransparency = 1,
-				Text = entry.Title,
-				TextColor3 = C.text,
-				TextSize = 12,
-				Font = Enum.Font.GothamBold,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}, row)
-
-			makeInstance("TextLabel", {
-				Position = UDim2.fromOffset(14, 22),
-				Size = UDim2.new(1, -28, 0, 22),
-				BackgroundTransparency = 1,
-				Text = entry.Meta,
-				TextColor3 = C.sub,
-				TextSize = 10,
-				Font = Enum.Font.Gotham,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextWrapped = true,
-			}, row)
-		end
+	local shown = 0
+	local function addCard(titleText, bodyText, order)
+		if q ~= "" and not string.find(string.lower(titleText .. " " .. bodyText .. " " .. selected.Title), q, 1, true) then return end
+		shown += 1
+		local card = makeInstance("Frame", {
+			LayoutOrder = order,
+			Size = UDim2.new(1, 0, 0, 54),
+			BackgroundColor3 = C.card,
+			BackgroundTransparency = 0.16,
+			BorderSizePixel = 0,
+		}, wikiEntriesHolder)
+		round(card, 12)
+		border(card, C.stroke, 1, 0.62)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(11, 5),
+			Size = UDim2.new(1, -22, 0, 17),
+			BackgroundTransparency = 1,
+			Text = titleText,
+			TextColor3 = C.text,
+			TextSize = 11,
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, card)
+		makeInstance("TextLabel", {
+			Position = UDim2.fromOffset(11, 23),
+			Size = UDim2.new(1, -22, 0, 25),
+			BackgroundTransparency = 1,
+			Text = bodyText,
+			TextColor3 = C.sub,
+			TextSize = 9,
+			Font = Enum.Font.Gotham,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		}, card)
 	end
-	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(52, count * 54))
+	addCard(selected.Icon .. "  " .. selected.Title, selected.Description, 1)
+	for i, item in ipairs(selected.Items) do
+		addCard(item[1], item[2], i + 1)
+	end
+	if shown == 0 then
+		addCard("No matching topics", "Try another search term or choose a different section.", 1)
+	end
+	local linkCard = makeInstance("Frame", {
+		LayoutOrder = 99,
+		Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = C.cardAlt,
+		BorderSizePixel = 0,
+	}, wikiEntriesHolder)
+	round(linkCard, 12)
+	local openBtn = makeInstance("TextButton", {
+		Position = UDim2.fromOffset(8, 5),
+		Size = UDim2.new(1, -16, 1, -10),
+		BackgroundColor3 = C.btnIdle,
+		AutoButtonColor = true,
+		Text = "🌐  OPEN FULL " .. string.upper(selected.Title) .. " WIKI",
+		TextColor3 = C.text,
+		TextSize = 10,
+		Font = Enum.Font.GothamBold,
+	}, linkCard)
+	round(openBtn, 9)
+	openBtn.MouseButton1Click:Connect(function() openWikiPage(selected.Url) end)
+	wikiEntriesHolder.Size = UDim2.new(1, 0, 0, math.max(48, (shown + 1) * 60))
+end
+
+for i, section in ipairs(WIKI_SECTIONS) do
+	local sectionBtn = makeInstance("TextButton", {
+		LayoutOrder = i,
+		BackgroundColor3 = section.Key == selectedWikiSection and C.accentSoft or C.card,
+		AutoButtonColor = true,
+		Text = section.Icon .. "  " .. section.Key,
+		TextColor3 = C.text,
+		TextSize = 10,
+		Font = Enum.Font.GothamBold,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, wikiSectionHolder)
+	round(sectionBtn, 10)
+	border(sectionBtn, C.stroke, 1, 0.7)
+	sectionBtn.MouseButton1Click:Connect(function()
+		selectedWikiSection = section.Key
+		for _, child in ipairs(wikiSectionHolder:GetChildren()) do
+			if child:IsA("TextButton") then
+				local active = child == sectionBtn
+				child.BackgroundColor3 = active and C.accentSoft or C.card
+			end
+		end
+		renderWikiSection(wikiSearchBox.Text)
+	end)
 end
 
 wikiSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	rebuildWikiList(wikiSearchBox.Text)
+	renderWikiSection(wikiSearchBox.Text)
 end)
-task.defer(function()
-	rebuildWikiList("")
-end)
+task.defer(function() renderWikiSection("") end)
 end
 
 do
