@@ -2005,6 +2005,9 @@ local function takeRespawnFlag()
 end
 
 local function equipTrainingToolForCategory(category)
+	if CONFIG.WEIGHT_GRIND and (CONFIG.GRIND_WEIGHT == "Fist" or CONFIG.GRIND_WEIGHT == "BT") then
+		return -- keep the weight in hand
+	end
 	if category == "FS" then
 		equipToolByName(CONFIG.FS_TOOL_NAME)
 	elseif category == "PSY" then
@@ -6390,7 +6393,7 @@ end)
 
 end
 
---// 5a. WEIGHT GRIND (Leg Weight only)
+--// 5a. WEIGHT GRIND (Leg / Fist / BT - independently selectable)
 do
 	local holder = makeInstance("Frame", {
 		LayoutOrder = 1,
@@ -6403,52 +6406,158 @@ do
 		Padding = UDim.new(0, 8),
 	}, holder)
 
-	local opts = {}
-	for n = 1, 9 do
-		opts[n] = { Name = "Leg Weight " .. n, N = n }
-	end
-	makeSearchDropdownRow(holder, 1, "🦵", "Leg Weight Number",
-		"Choose which Leg Weight (1-9) to use.",
-		function() return opts end,
-		math.clamp(tonumber(CONFIG.LEG_WEIGHT_NUMBER) or 1, 1, 9),
-		function(_, item)
-			if item and item.N then
-				CONFIG.LEG_WEIGHT_NUMBER = item.N
-				pushLog("Leg Weight -> " .. item.N)
-			end
+	local weights = {
+		Leg  = { Label = "Leg Weight",  Request = "EquipWeight_Request", Max = 9, Num = "LEG_WEIGHT_NUMBER",  Symbol = "🦵", Config = "GRIND_LEG_WEIGHT" },
+		Fist = { Label = "Fist Weight", Request = "FistWeight_Request",  Max = 7, Num = "FIST_WEIGHT_NUMBER", Symbol = "🏋", Tool = "Fist Training2", Config = "GRIND_FIST_WEIGHT" },
+		BT   = { Label = "BT Chains",   Request = "BTWeight_Request",    Max = 4, Num = "BT_WEIGHT_NUMBER",   Symbol = "⛓", Tool = "BTWeight", Config = "GRIND_BT_WEIGHT" },
+	}
+	local requestedFor = {}
+	local tickIntervals = { Fist = nil, BT = nil }
+
+	for order, key in ipairs({ "Leg", "Fist", "BT" }) do
+		local w = weights[key]
+		local opts = {}
+		for n = 1, w.Max do
+			opts[n] = { Name = w.Label .. " " .. n, N = n }
 		end
-	)
-	local _, setWeightGrind = makeToggleRow(holder, 2, "🦵", "Grind Leg Weight",
-		"Automatically selects and trains with the chosen Leg Weight.",
-		CONFIG.WEIGHT_GRIND and CONFIG.GRIND_LEG_WEIGHT,
+		makeSearchDropdownRow(holder, order, w.Symbol, w.Label .. " Number",
+			"Choose which " .. w.Label .. " (1-" .. w.Max .. ") to use.",
+			function() return opts end,
+			math.clamp(CONFIG[w.Num], 1, w.Max),
+			function(_, item)
+				if item and item.N then
+					CONFIG[w.Num] = item.N
+					requestedFor[key] = nil
+					pushLog(w.Label .. " -> " .. item.N)
+				end
+			end
+		)
+		local _, setter = makeToggleRow(holder, order + 3, w.Symbol, "Use " .. w.Label,
+			"Equip and train with this independently. Fist Weight and BT Chains can both be enabled.",
+			CONFIG[w.Config],
+			function(val)
+				CONFIG[w.Config] = val
+				requestedFor[key] = nil
+				pushLog(w.Label .. ": " .. (val and "ON" or "OFF"))
+			end
+		)
+		farmToggleSetters[w.Config] = setter
+	end
+
+	local _, setWeightGrind = makeToggleRow(holder, 7, "▲", "Grind With Selected Weights",
+		"Keeps every enabled weight active, including Fist Weight + BT Chains together.",
+		CONFIG.WEIGHT_GRIND,
 		function(val)
 			CONFIG.WEIGHT_GRIND = val
-			CONFIG.GRIND_LEG_WEIGHT = val
-			pushLog("Leg Weight Grind: " .. (val and "ON" or "OFF"))
+			if not val then table.clear(requestedFor) end
+			pushLog("Grind With Selected Weights: " .. (val and "ON" or "OFF"))
 		end
 	)
 	farmToggleSetters.WEIGHT_GRIND = setWeightGrind
 
+	-- Tick-driven state machine: never waits inside a stat's tick window. The active
+	-- weight stays equipped until its own stat increases, then the next weight is handed off.
 	task.spawn(function()
-		local lastRequest, lastCharacter = nil, nil
+		local cycleIndex, activeKey = 0, nil
+		local activeChar, activeBaseline, activeSince = nil, nil, 0
+		local pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+		local cycleOrder = { "Leg", "Fist", "BT" }
+
+		local function clearActive()
+			activeKey, activeChar, activeBaseline, activeSince = nil, nil, nil, 0
+			pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+		end
+
 		while true do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local travelling = statFarmEnabled and CONFIG.FLY_TO_STAT and not QUEST_API.statReady
-			if not CONFIG.WEIGHT_GRIND or not CONFIG.GRIND_LEG_WEIGHT or not char or not hum or hum.Health <= 0 or travelling then
-				lastRequest, lastCharacter = nil, char
-				task.wait(0.2)
-			else
-				local n = math.clamp(math.floor(tonumber(CONFIG.LEG_WEIGHT_NUMBER) or 1), 1, 9)
-				if lastCharacter ~= char or lastRequest ~= n then
-					local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
-					if remote and remote:IsA("RemoteEvent") then
-						remote:FireServer({ "EquipWeight_Request", n })
-						lastRequest, lastCharacter = n, char
-						pushLog("Leg Weight " .. n .. " selected")
+			local enabled = {}
+			if CONFIG.WEIGHT_GRIND then
+				for _, key in ipairs(cycleOrder) do
+					if CONFIG[weights[key].Config] then
+						table.insert(enabled, key)
 					end
 				end
-				task.wait(0.2)
+			end
+
+			if #enabled == 0 or not char or not hum or hum.Health <= 0 or travelling then
+				clearActive()
+				if #enabled == 0 then cycleIndex = 0 end
+				task.wait(0.1)
+			else
+				local activeStillEnabled = false
+				for _, key in ipairs(enabled) do
+					if key == activeKey then activeStillEnabled = true break end
+				end
+				if not activeStillEnabled or activeChar ~= char then
+					clearActive()
+					cycleIndex = (cycleIndex % #enabled) + 1
+					activeKey = enabled[cycleIndex]
+					activeChar = char
+				end
+
+				local key = activeKey
+				local w = weights[key]
+				local tool, isHeld = nil, true
+				if w.Tool then
+					local backpack = player:FindFirstChild("Backpack")
+					tool = char:FindFirstChild(w.Tool) or (backpack and backpack:FindFirstChild(w.Tool))
+					isHeld = tool ~= nil and tool.Parent == char
+				end
+
+				if w.Tool and tool and not isHeld then
+					if pendingEquipKey ~= key or pendingEquipTool ~= tool then
+						pendingEquipKey, pendingEquipTool, pendingEquipAt = key, tool, os.clock()
+						pcall(function() hum:EquipTool(tool) end)
+					elseif os.clock() - pendingEquipAt >= 0.35 then
+						pendingEquipAt = os.clock()
+						pcall(function() hum:EquipTool(tool) end)
+					end
+				elseif w.Tool and not tool then
+					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+				end
+
+				if (not w.Tool or isHeld) and CONFIG.WEIGHT_GRIND and CONFIG[w.Config] then
+					pendingEquipKey, pendingEquipTool, pendingEquipAt = nil, nil, 0
+					local remote = ReplicatedStorage:FindFirstChild("RemoteEvent")
+					if remote and remote:IsA("RemoteEvent") then
+						local n = math.clamp(math.floor(tonumber(CONFIG[w.Num]) or 1), 1, w.Max)
+						local previous = requestedFor[key]
+						if not previous or previous.Character ~= char or previous.Number ~= n then
+							remote:FireServer({ w.Request, n })
+							requestedFor[key] = { Character = char, Number = n }
+							pushLog(w.Label .. " " .. n .. " selected")
+							activeBaseline = nil
+						end
+
+						if key == "Fist" or key == "BT" then
+							local statKey = key == "Fist" and "FS" or "BT"
+							local current = tonumber(readPlayerStatValue(statKey)) or 0
+							if activeBaseline == nil then
+								activeBaseline, activeSince = current, os.clock()
+							elseif current > activeBaseline then
+								local now = os.clock()
+								local elapsed = math.max(0.05, now - activeSince)
+								if tickIntervals[key] then
+									tickIntervals[key] = tickIntervals[key] * 0.65 + elapsed * 0.35
+								else
+									tickIntervals[key] = elapsed
+								end
+								pushLog(string.format("%s tick: %.2fs | %.2f ticks/s", statKey, tickIntervals[key], 1 / tickIntervals[key]))
+								activeBaseline, activeSince = current, now
+								activeKey = nil
+							end
+						else
+							-- Leg weight has no matching FS/BT stat tick watcher.
+							if activeSince == 0 then activeSince = os.clock() end
+							if os.clock() - activeSince >= 0.65 then
+								activeKey = nil
+							end
+						end
+					end
+				end
+				task.wait(0.025)
 			end
 		end
 	end)
