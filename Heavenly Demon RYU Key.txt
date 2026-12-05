@@ -624,11 +624,7 @@ local function runKeyGate()
 	local function verifyKey()
 		if busy or verified then return end
 		local key = (string.gsub(keyBox.Text, "%s+", ""))
-		if key == "" then
-			setStatus("Enter your key first.", COLOR_ERROR)
-			return
-		end
-		if not string.match(key, "^RYU%-%w%w%w%w%-%w%w%w%w%-%w%w%w%w$") then
+		if key ~= "" and not string.match(key, "^RYU%-%w%w%w%w%-%w%w%w%w%-%w%w%w%w$") then
 			setStatus("Wrong format. A key looks like RYU-XXXX-XXXX-XXXX.", COLOR_ERROR)
 			return
 		end
@@ -654,9 +650,9 @@ local function runKeyGate()
 				return
 			end
 			keyBox.Text = ""
-			-- the server checks it again next run, so only permanent keys keep working
-			pcall(function() writefile(KEY_FILE, key) end)
-			setStatus("Key accepted. Loading RYU HUB...", COLOR_OK)
+			-- The server now remembers 24-hour access by Roblox UserId; the key is only needed once.
+			if key ~= "" then pcall(function() writefile(KEY_FILE, key) end) end
+			setStatus(data.permanent and "Permanent key accepted. Loading RYU HUB..." or "24-hour access active. Loading RYU HUB...", COLOR_OK)
 			verified = true
 		end)
 	end
@@ -670,13 +666,13 @@ local function runKeyGate()
 		closed = true
 	end)
 
-	-- A saved key is checked with the server again on every run
+	-- Check the server-side 24-hour entitlement on every launch, even if the local key file is missing.
 	local savedKey = readSavedKey()
 	if savedKey then
 		keyBox.Text = savedKey
 		usingSaved = true
-		verifyKey()
 	end
+	verifyKey()
 
 	-- Hold the rest of the script here (this yields, so the game and this window stay responsive)
 	while not verified and alive() do
